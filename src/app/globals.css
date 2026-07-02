@@ -17,9 +17,7 @@
 }
 
 * { box-sizing: border-box; }
-/* * {
-  border: 1px solid red !important;
-} */
+
 html { direction: ltr; color-scheme: dark; }
 body {
   margin: 0;
@@ -3530,7 +3528,6 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
     margin-bottom: 20px !important;
   }
 
-  /* کوچک کردنِ تب‌ها (دکمه‌های لاگین/لیسنر/آرتیست) */
   .tabs {
     padding: 4px !important;
     gap: 4px !important;
@@ -3541,7 +3538,6 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
     font-size: 12px !important;
   }
 
-  /* کوچک کردنِ فیلدها و دکمه‌ها */
   .input {
     padding: 10px 12px !important;
     font-size: 13px !important;
@@ -3553,14 +3549,12 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
     height: 40px !important;
   }
   
-  /* کم کردنِ فاصله داخلیِ پنل */
   .auth-body {
     padding: 20px !important;
   }
 }
 
    @media (max-width: 992px) {
-    /* ۱. سوییچ کردن گرید دو ستونه به تک ستونه بدون خراب کردن المان‌های داخلی */
     .dashboard-main-content-wrapper .grid.cols-2 {
       display: flex !important;
       flex-direction: column !important;
@@ -3568,7 +3562,6 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
       width: 100% !important;
     }
   
-    /* ۲. فیکس کردن کارت‌ها تا دقیقاً فیتِ عرض گوشی بشن */
     .dashboard-content .card {
       width: 100% !important;
       max-width: 100% !important;
@@ -3578,24 +3571,22 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
       border-radius: 16px !important;
     }
   
-    /* ۳. مهار کانتینر جدول (فقط این باکس اسکرول می‌خوره، نه ساختار داخلی جدول) */
     .dashboard-content .table-wrap {
       width: 100% !important;
       max-width: 100% !important;
       min-width: 0 !important;
-      overflow-x: auto !important; /* فعال شدن اسکرول افقی محلی */
+      overflow-x: auto !important;
       display: block !important;
       -webkit-overflow-scrolling: touch;
       margin: 12px 0 !important;
       border: 1px solid rgba(255, 255, 255, 0.05) !important;
       border-radius: 12px !important;
     }
-  
-    /* ۴. برگرداندن جدول به حالت نیتیو (تا ستون‌ها دوباره کنار هم بیفتن) */
+
     .dashboard-content table {
-      display: table !important; /* حتماً باید table باشه تا سطر و ستون خراب نشن */
+      display: table !important; 
       width: 100% !important;
-      min-width: 600px !important; /* اجازه بده در پس‌زمینه عریض باشه تا اسکرول بخوره */
+      min-width: 600px !important; 
       table-layout: auto !important;
     }
   
@@ -3605,13 +3596,12 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
   
     .dashboard-content th, 
     .dashboard-content td {
-      display: table-cell !important; /* سلول‌ها کنار هم می‌ایستند */
+      display: table-cell !important;
       padding: 12px 10px !important;
       font-size: 12px !important;
-      white-space: nowrap !important; /* جلوگیری از شکستن زشت متون طولانی */
+      white-space: nowrap !important; 
     }
-  
-    /* ۵. ظریف‌سازی جزئیات پنل زیرین */
+
     .detail-panel {
       padding-top: 12px !important;
     }
@@ -3619,7 +3609,6 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
 
 
    @media (max-width: 992px) {
-    /* ۱. سوییچ کردن گرید دو ستونه به تک ستونه بدون خراب کردن المان‌های داخلی */
     .dashboard-main-content-wrapper .grid.cols-2 {
       display: flex !important;
       flex-direction: column !important;
@@ -3627,7 +3616,6 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
       width: 100% !important;
     }
   
-    /* ۲. فیکس کردن کارت‌ها تا دقیقاً فیتِ عرض گوشی بشن */
     .dashboard-content .card {
       width: 100% !important;
       max-width: 100% !important;
@@ -3637,7 +3625,6 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
       border-radius: 16px !important;
     }
   
-    /* ۳. مهار کانتینر جدول (فقط این باکس اسکرول می‌خوره، نه ساختار داخلی جدول) */
     .dashboard-content .table-wrap {
       width: 100% !important;
       max-width: 100% !important;
@@ -3650,7 +3637,6 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
       border-radius: 12px !important;
     }
   
-    /* ۴. برگرداندن جدول به حالت نیتیو (تا ستون‌ها دوباره کنار هم بیفتن) */
     .dashboard-content table {
       display: table !important;
       width: 100% !important;
@@ -3670,93 +3656,174 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
       white-space: nowrap !important;
     }
   
-    /* ۵. ظریف‌سازی جزئیات پنل زیرین */
     .detail-panel {
       padding-top: 12px !important;
     }
   }
   
 
-  @media (max-width: 768px) {
-    /* ۱. اجبار لایوت اصلی پلی‌لیست‌ها به تک‌ستون شدن */
-    .premium-playlists-layout {
-      grid-template-columns: 1fr !important;
-      gap: 16px !important;
-      width: 100% !important;
-    }
-  
-    /* ۲. مهار عرض خود کارت شیشه‌ای پلی‌لیست */
-    .premium-playlist-card {
-      width: 100% !important;
-      max-width: 100% !important;
-      box-sizing: border-box !important;
-      padding: 16px !important;
-      display: block !important;
-    }
-  
-    /* ۳. جراحی هیرو یا ردیف بالای کارت (عکس، مشخصات و دکمه‌های آیکونیک ویرایش/حذف) */
-    .premium-playlist-hero {
-      display: flex !important;
-      flex-direction: column !important; /* تبدیل ردیف افقی مچاله به چیدمان عمودی مدرن */
-      align-items: center !important;
-      text-align: center !important;
-      gap: 12px !important;
-      width: 100% !important;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
-      padding-bottom: 16px !important;
-    }
-  
-    /* ۴. مهار و فیت کردن بخش متون (نام پلی‌لیست و تعداد تراک‌ها) */
-    .premium-playlist-title {
-      font-size: 16px !important;
-      margin: 4px 0 !important;
-    }
-  
-    .premium-playlist-meta {
-      justify-content: center !important;
-      font-size: 12px !important;
-    }
-  
-    /* ۵. دکمه‌های دایره‌ای ویرایش و حذف (لو رفتن کلاس واقعی) */
-    .premium-playlist-actions {
-      display: flex !important;
-      flex-direction: row !important; /* دکمه‌ها زیر متن، کنار هم بمانند */
-      justify-content: center !important;
-      gap: 12px !important;
-      width: 100% !important;
-      margin-top: 4px !important;
-    }
-  
-    .premium-row-btn {
-      width: 38px !important;
-      height: 38px !important;
-      min-width: 38px !important;
-    }
-  
-    /* ۶. مهار زون تراک‌های پایینی و دکمه قرمز حذف از پلی‌لیست */
-    .premium-playlist-tracks-zone {
-      width: 100% !important;
-      max-width: 100% !important;
-      box-sizing: border-box !important;
-    }
-  
-    /* تبدیل کارت‌های تراک داخلی به ساختار فیت در موبایل */
-    .premium-playlist-tracks-zone .track-card,
-    .premium-playlist-tracks-zone div[style*="display: flex"] {
-      max-width: 100% !important;
-      box-sizing: border-box !important;
-    }
-  
-    /* عریض و راحت کردن دکمه حذف آهنگ در موبایل تا بیرون نزند */
-    .premium-track-remove-btn {
-      width: 100% !important;
-      justify-content: center !important;
-      height: 38px !important;
-      font-size: 12px !important;
-      box-sizing: border-box !important;
-      margin-top: 4px !important;
-    }
+
+@media (max-width: 768px) {
+
+  .premium-playlists-layout {
+    grid-template-columns: 1fr !important;
+    gap: 16px !important;
+    width: 100% !important;
   }
+
+  .premium-playlist-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    padding: 16px !important;
+    display: block !important;
+  }
+
+  .premium-playlist-hero {
+    display: flex !important;
+    flex-direction: column !important; 
+    align-items: center !important;
+    text-align: center !important;
+    gap: 12px !important;
+    width: 100% !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+    padding-bottom: 16px !important;
+  }
+
+  .premium-playlist-title {
+    font-size: 16px !important;
+    margin: 4px 0 !important;
+  }
+
+  .premium-playlist-meta {
+    justify-content: center !important;
+    font-size: 12px !important;
+  }
+
+  .premium-playlist-actions {
+    display: flex !important;
+    flex-direction: row !important; 
+    justify-content: center !important;
+    gap: 12px !important;
+    width: 100% !important;
+    margin-top: 4px !important;
+  }
+
+  .premium-row-btn {
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+  }
+
+  .premium-playlist-tracks-zone {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+  }
+
+  .premium-playlist-tracks-zone .premium-track-card,
+  .premium-track-card {
+    display: flex !important;
+    flex-direction: row !important; 
+    align-items: center !important;
+    justify-content: space-between !important;
+    padding: 10px !important;
+    gap: 10px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    background: rgba(255, 255, 255, 0.02) !important;
+    border-radius: 12px !important;
+  }
+
+  .track-left-section {
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    min-width: 0 !important; 
+    flex: 1 !important;
+  }
+
+  .track-cover-wrapper,
+  .track-cover-wrapper img {
+    width: 42px !important;
+    height: 42px !important;
+    flex-shrink: 0 !important; 
+    border-radius: 8px !important;
+  }
+
+  .track-left-section > div,
+  .track-left-section .track-info-premium {
+    display: flex !important;
+    flex-direction: column !important; 
+    gap: 2px !important;
+    min-width: 0 !important;
+    flex: 1 !important;
+    text-align: left !important;
+  }
+
+  .track-title,
+  .track-left-section strong {
+    font-size: 13px !important;
+    color: #ffffff !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important; 
+    margin: 0 !important;
+  }
+
+  .track-meta,
+  .track-left-section .track-meta {
+    font-size: 11px !important;
+    color: rgba(255, 255, 255, 0.4) !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    display: flex !important;
+    gap: 4px !important;
+    margin: 0 !important;
+    align-items: center;
+  }
+
+  .track-right-section,
+  .track-right-side {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    flex-shrink: 0 !important; 
+  }
+
+
+  .analytics-pill,
+  .premium-card-analytics {
+    font-size: 10px !important;
+    padding: 3px 6px !important;
+    border-radius: 6px !important;
+    margin: 0 !important;
+    display: inline-flex !important;
+  }
+
+  .download-btn-premium,
+  .track-right-section .icon-btn {
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
+    font-size: 11px !important;
+    border-radius: 50% !important;
+  }
+
+  .premium-track-remove-btn {
+    width: 100% !important;
+    justify-content: center !important;
+    height: 38px !important;
+    font-size: 12px !important;
+    box-sizing: border-box !important;
+    margin-top: 4px !important;
+  }
+}
   
   @media (max-width: 992px) {
     .sidebar, 
@@ -3793,23 +3860,18 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
 
   @media (max-width: 576px) {
     .premium-action-submit-btn {
-      width: 100% !important; /* توی گوشی کل عرض رو بگیره تا راحت لمس بشه */
+      width: 100% !important; 
       height: 46px !important;
       font-size: 13px !important;
     }
   }
 
-  /* ==========================================================================
-   🎫 سیستم چت پشتیبانی کاربر پرمیوم (Premium User Support Chat)
-   ========================================================================== */
 
-/* تنظیم تعادل ستون‌های فرم پشتیبانی در دسکتاپ */
 .premium-support-grid {
   grid-template-columns: 1.2fr 1fr !important;
   gap: 24px !important;
 }
 
-/* شیشه‌ای و کریستالی کردن کارت‌های پشتیبانی */
 .premium-support-card {
   background: rgba(255, 255, 255, 0.01) !important;
   backdrop-filter: blur(16px) !important;
@@ -3819,7 +3881,7 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
   padding: 24px !important;
 }
 
-/* استایل لوکس تکس‌اریا پشتیبانی */
+
 .premium-glass-textarea {
   width: 100% !important;
   background: rgba(0, 0, 0, 0.2) !important;
@@ -3840,7 +3902,6 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
   outline: none !important;
 }
 
-/* باکس شیشه‌ای وضعیت خالی مکالمات */
 .premium-empty-inside-box {
   display: flex !important;
   flex-direction: column !important;
@@ -3853,11 +3914,10 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
   border-radius: 16px !important;
 }
 
-/* 📱 فیکس قطعی و نجات از بیرون‌زدگی کادر در موبایل */
 @media (max-width: 992px) {
   .premium-support-grid {
     display: flex !important;
-    flex-direction: column !important; /* زیر هم آوردن فرم و مکالمات در گوشی */
+    flex-direction: column !important; 
     gap: 16px !important;
     width: 100% !important;
   }
@@ -3873,3 +3933,45 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
     padding: 30px 14px !important;
   }
 }
+
+
+
+   @media (max-width: 768px) {
+    .premium-playlists-layout,
+    .dashboard-content .grid.cols-2 {
+      display: flex !important;
+      flex-direction: column !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      min-width: 0 !important; 
+      box-sizing: border-box !important;
+    }
+  
+    article.card,
+    .premium-playlist-card {
+      width: 100% !important;
+      max-width: 100% !important;
+      min-width: 0 !important; 
+      box-sizing: border-box !important;
+      overflow: hidden !important; 
+      margin-left: 0 !important;
+      margin-right: 0 !important;
+    }
+  
+    .premium-playlist-hero,
+    .premium-playlist-tracks-zone {
+      width: 100% !important;
+      max-width: 100% !important;
+      min-width: 0 !important;
+      box-sizing: border-box !important;
+    }
+    
+    .content-area,
+    .main-area,
+    .dashboard-content {
+      width: 100% !important;
+      max-width: 100vw !important;
+      overflow-x: hidden !important; 
+      box-sizing: border-box !important;
+    }
+  }

@@ -40,7 +40,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     router.push('/login');
   };
 
-  const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(true); // این را بالای بدنه Shell اضافه کن اگر قبلاً نگذاشتی
+  const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(true); 
 
   const Nav = () => {
     // ۴ آیتمِ ساب‌منو که قرار است زیر منوی ادمین لود شوند
@@ -55,34 +55,38 @@ function Shell({ children }: { children: React.ReactNode }) {
       <nav className="premium-nav-list">
         {navItems.map((item) => {
           const isNotifications = item.href === '/notifications';
-          const isAdminMenu = item.href === '/dashboard' || item.href === '/admin'; // تشخیص منوی ادمین
+
+          if (isNotifications && (currentUser.role === 'admin' || currentUser.role === 'support')) {
+            return null;
+          }
+
+          const isAdminMenu = item.href === '/dashboard' || item.href === '/admin'; 
           const isActive = pathname.startsWith(item.href);
+
+          const displayLabel = item.label === 'admin' ? 'Notifications' : item.label;
 
           return (
             <div key={item.href} className="nav-item-group" style={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
-              {/* لینک اصلی منو */}
               <Link 
                 href={item.href} 
                 className={`premium-nav-link ${isActive ? 'active' : ''}`} 
                 onClick={() => {
                   setOpen(false);
                   if (isAdminMenu) {
-                    setIsAdminMenuOpen(!isAdminMenuOpen); // اگر روی ادمین زد، ساب‌منو باز و بسته شود
+                    setIsAdminMenuOpen(!isAdminMenuOpen); 
                   }
                 }}
               >
                 <span className="nav-label-wrapper" style={{ display: 'flex', alignItems: 'center', width: '100%', justifyContent: 'space-between' }}>
-                  <span className="nav-text">{item.label}</span>
+                  <span className="nav-text">{displayLabel}</span>
                   {isNotifications && unreadNotifications ? <span className="notif-dot-glow" /> : null}
                   
-                  {/* فلشِ کوچک برای منوی ادمین */}
                   {isAdminMenu && (
                     <i className={`fas fa-chevron-${isAdminMenuOpen ? 'up' : 'down'}`} style={{ fontSize: '10px', opacity: 0.5 }}></i>
                   )}
                 </span>
               </Link>
 
-              {/* رندر کردن ۴ زیرمنو دقیقاً زیرِ گزینه‌ی ادمین */}
               {isAdminMenu && isAdminMenuOpen && (
                 <div className="sidebar-sub-menu">
                   {adminSubItems.map((sub) => (
@@ -90,7 +94,6 @@ function Shell({ children }: { children: React.ReactNode }) {
                       key={sub.id}
                       type="button"
                       onClick={() => {
-                        // شلیک کاستوم ایونت به صفحه داشبورد برای عوض کردن سکشن فعال
                         window.dispatchEvent(new CustomEvent('change-admin-section', { detail: sub.id }));
                         router.push('/dashboard');
                       }}
@@ -130,7 +133,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           
           <button 
             className="btn ghost" 
-            onClick={() => router.push('/support')} // یا هر مسیری که چت پشتیبانی داره
+            onClick={() => router.push('/support')} 
             title="Support"
             style={{ 
               padding: '0', 
@@ -144,7 +147,7 @@ function Shell({ children }: { children: React.ReactNode }) {
               border: '1px solid rgba(255, 255, 255, 0.1)'
             }}
           >
-            <i className="fas fa-headset"></i> {/* آیکون ساپورت */}
+            <i className="fas fa-headset"></i> 
           </button>
           <div className="profile-menu-container">
             <button 

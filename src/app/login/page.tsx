@@ -252,7 +252,7 @@ function LoginContent() {
             <div>
               <h4 style={{ margin: '0 0 4px 0', color: 'inherit', fontSize: '15px', fontWeight: 'bold' }}>3. Storage and security</h4>
               <p className="page-description" style={{ fontSize: '13px' }}>
-                This project stores data in your browser's <strong>LocalStorage</strong>. It does not send your data to an external server, cloud database, analytics provider, or advertising network. Because this is a frontend demo, do not use a real password or sensitive personal information.
+                This project stores data in your browser&apos;s <strong>LocalStorage</strong>. It does not send your data to an external server, cloud database, analytics provider, or advertising network. Because this is a frontend demo, do not use a real password or sensitive personal information.
               </p>
             </div>
 
@@ -266,7 +266,7 @@ function LoginContent() {
             <div>
               <h4 style={{ margin: '0 0 4px 0', color: 'inherit', fontSize: '15px', fontWeight: 'bold' }}>5. Your choices and control</h4>
               <p className="page-description" style={{ fontSize: '13px' }}>
-                You can update your activity inside the app by following or unfollowing artists and changing your library actions. You can remove all stored demo data at any time by clearing this website's browser storage or site data.
+                You can update your activity inside the app by following or unfollowing artists and changing your library actions. You can remove all stored demo data at any time by clearing this website&apos;s browser storage or site data.
               </p>
             </div>
 

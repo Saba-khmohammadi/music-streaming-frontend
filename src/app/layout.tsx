@@ -3,15 +3,25 @@ import './globals.css';
 import { AuthProvider } from '@/context/AuthContext';
 import { PlayerProvider } from '@/context/PlayerContext';
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
+import InstallPrompt from '@/components/InstallPrompt';
 
 export const metadata: Metadata = {
   title: 'Phase 1 Music Stream',
   description: 'Mock frontend for a Spotify-like music streaming service',
-  manifest: '/manifest.json'
+  manifest: '/manifest.json',
+  // 👇 کدهای اضافه شده برای PWA (پشتیبانی کامل از نصب در آیفون و اندروید)
+  icons: {
+    apple: '/icons/icon-192.svg',
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'Music Stream',
+  },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#7c3aed'
+  themeColor: '#7c3aed', // همون رنگ بنفش اصلی خودت
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -31,6 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <PlayerProvider>
             {children}
             <ServiceWorkerRegister />
+            <InstallPrompt />
           </PlayerProvider>
         </AuthProvider>
       </body>

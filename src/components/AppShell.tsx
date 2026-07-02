@@ -24,6 +24,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(true);
 
   if (!currentUser) return null;
   const notifications = getCollection('notifications') as AppNotification[];
@@ -40,7 +41,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     router.push('/login');
   };
 
-  const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(true); 
+  
 
   const Nav = () => {
     // ۴ آیتمِ ساب‌منو که قرار است زیر منوی ادمین لود شوند
@@ -52,6 +53,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     ];
 
     return (
+      
       <nav className="premium-nav-list">
         {navItems.map((item) => {
           const isNotifications = item.href === '/notifications';
@@ -130,7 +132,6 @@ function Shell({ children }: { children: React.ReactNode }) {
           </button>
           <div style={{ flexGrow: 1 }} />
           <div className="topbar-actions" style={{ display: 'flex', alignItems: 'center', gap: '40px' }}></div>
-          
           <button 
             className="btn ghost" 
             onClick={() => router.push('/support')} 

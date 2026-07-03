@@ -1,13 +1,14 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import AppShell from '@/components/AppShell';
 import Modal from '@/components/Modal';
 import PageHeader from '@/components/PageHeader';
 import { useAuth } from '@/context/AuthContext';
 import { formatCurrency } from '@/lib/format';
 import { getCollection } from '@/lib/storage';
+import { playSystemSound } from '@/lib/systemSound';
 import { displaySubscriptionLabel, subscriptionLabels } from '@/lib/rules';
 import type { SubscriptionPricing, SubscriptionTier } from '@/types/domain';
 
@@ -16,7 +17,12 @@ export default function SettingsPage() {
   const { currentUser, updatePreferences, changeSubscription, deleteCurrentAccount } = useAuth();
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [savedMessage, setSavedMessage] = useState('');
+  const [selectedSound, setSelectedSound] = useState<'soft' | 'classic' | 'off'>(currentUser?.preferences.systemSound ?? 'soft');
   const pricing = getCollection('pricing') as SubscriptionPricing;
+
+  useEffect(() => {
+    if (currentUser) setSelectedSound(currentUser.preferences.systemSound);
+  }, [currentUser?.id, currentUser?.preferences.systemSound]);
 
   if (!currentUser) return <AppShell><div /></AppShell>;
   const language = currentUser.preferences.language;
@@ -27,7 +33,7 @@ export default function SettingsPage() {
     const nextLanguage = form.get('language') as 'fa' | 'en';
     updatePreferences({
       notificationLimit: Number(form.get('notificationLimit')),
-      systemSound: form.get('systemSound') as 'soft' | 'classic' | 'off',
+      systemSound: selectedSound,
       language: nextLanguage
     });
     setSavedMessage(nextLanguage === 'fa' ? 'تنظیمات ذخیره شد و زبان برنامه تغییر کرد.' : 'Settings saved and app language updated.');
@@ -53,7 +59,29 @@ export default function SettingsPage() {
           <h2>User preferences</h2>
           <form className="form" onSubmit={saveSettings} key={language}>
             <div className="form-row"><label className="label">Daily notification limit</label><input className="input" name="notificationLimit" type="number" defaultValue={currentUser.preferences.notificationLimit} min={0} max={100} /></div>
-            <div className="form-row"><label className="label">System sound</label><select className="select" name="systemSound" defaultValue={currentUser.preferences.systemSound}><option value="soft">Soft</option><option value="classic">Classic</option><option value="off">Off</option></select></div>
+            <div className="form-row">
+              <label className="label">System sound</label>
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                <select
+                  className="select"
+                  name="systemSound"
+                  value={selectedSound}
+                  onChange={(event) => setSelectedSound(event.target.value as 'soft' | 'classic' | 'off')}
+                >
+                  <option value="soft">Soft</option>
+                  <option value="classic">Classic</option>
+                  <option value="off">Off</option>
+                </select>
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={() => void playSystemSound(selectedSound)}
+                  disabled={selectedSound === 'off'}
+                >
+                  Preview
+                </button>
+              </div>
+            </div>
             <div className="form-row"><label className="label">Language</label><select className="select" name="language" defaultValue={language}><option value="fa">Persian / فارسی</option><option value="en">English</option></select></div>
             <button className="btn primary">Save Settings</button>
             {savedMessage ? <span className="badge success">{savedMessage}</span> : null}

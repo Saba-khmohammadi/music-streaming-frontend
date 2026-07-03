@@ -42,6 +42,7 @@ export default function ArtistProfilePage({ params }: { params: { id: string } }
   const followed = followedArtistIds.includes(artist.id);
   const isOwnArtistProfile = currentUser?.artistId === artist.id;
   const linkedArtistUser = users.find((user) => user.artistId === artist.id);
+  const artistBiography = artist.bio?.trim();
   const showAnalytics = currentUser
   ? canSeeAnalytics(
       currentUser.role,
@@ -102,6 +103,15 @@ export default function ArtistProfilePage({ params }: { params: { id: string } }
         )}
         <div className="stat"><strong>{artist.status}</strong><span className="muted">Verification status</span></div>
       </section>
+
+      {artistBiography ? (
+        <section className="card" style={{ marginTop: 18 }}>
+          <div className="section-title" style={{ marginTop: 0 }}>
+            <h2>Biography</h2>
+          </div>
+          <p className="page-description" style={{ margin: 0 }}>{artistBiography}</p>
+        </section>
+      ) : null}
 
       {showAnalytics ? (
         <div className="card highlight" style={{ marginTop: 18 }}>

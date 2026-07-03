@@ -75,6 +75,7 @@ const dashboardText = {
       detailTitle: 'جزئیات درخواست',
       pending: 'در انتظار تایید',
       noSamples: 'نمونه کاری ثبت نشده است.',
+      biography: 'بیوگرافی',
       playSample: 'پخش/بررسی نمونه',
       rejectionReason: 'دلیل رد درخواست',
       rejectionPlaceholder: 'در صورت رد درخواست، دلیل را اینجا بنویسید.',
@@ -174,6 +175,7 @@ const dashboardText = {
       detailTitle: 'Request details',
       pending: 'Pending approval',
       noSamples: 'No sample works have been submitted.',
+      biography: 'Biography',
       playSample: 'Play/review sample',
       rejectionReason: 'Rejection reason',
       rejectionPlaceholder: 'If rejecting the request, write the reason here.',
@@ -329,9 +331,9 @@ export default function DashboardPage() {
       { id: 'verification' as const, title: t.sections.verification.title },
       { id: 'tickets' as const, title: t.sections.tickets.title },
       { id: 'audit' as const, title: t.sections.audit.title },
-      ...(isAdmin ? [{ id: 'pricing' as const, title: t.sections.pricing.title }] : [])
+      { id: 'pricing' as const, title: t.sections.pricing.title }
     ],
-    [isAdmin, t]
+    [t]
   );
 
   if (!currentUser) return <AppShell><div /></AppShell>;
@@ -519,7 +521,16 @@ export default function DashboardPage() {
                     {/* 🌟 بج زرد رنگ و آن متن خطی اضافه کلاً حذف شدند تا ظاهر پنل نفس بکشد */}
                     <h3>{selectedArtist.name}</h3>
                     <p className="muted">{selectedArtist.email}</p>
-                    <p style={{ marginTop: '12px', lineHeight: '1.6', opacity: 0.85 }}>{selectedArtist.bio}</p>
+                    <div className="form-row" style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '12px' }}>
+                      <label className="label" style={{ fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.5px', opacity: 0.6 }}>
+                        {t.verification.biography}
+                      </label>
+                      <textarea
+                        className="textarea"
+                        value={selectedArtist.bio}
+                        readOnly
+                      />
+                    </div>
                   </div>
                 
                   <div className="sample-list" style={{ display: 'grid', gap: '10px' }}>
@@ -768,30 +779,31 @@ export default function DashboardPage() {
             </section>
           ) : null}
 
-          {safeSection === 'pricing' && isAdmin ? (
-            <div className="grid cols-2">
-              {/* کارت مدیریت قیمت‌ها */}
-              <section className="card">
-                <div className="verification-header-zone" style={{ marginBottom: '24px' }}>
-                  <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700 }}>{t.pricing.controlTitle}</h2>
-                </div>
-                <form className="form" onSubmit={savePricing}>
-                  <div className="form-row" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <label className="label" style={{ fontSize: '12px', opacity: 0.6 }}>{t.pricing.silverPrice}</label>
-                    <input className="input premium-glass-input" name="silver" type="number" min="0" defaultValue={pricing.silver} />
+          {safeSection === 'pricing' ? (
+            <div className={`grid ${isAdmin ? 'cols-2' : ''}`}>
+              {isAdmin ? (
+                <section className="card">
+                  <div className="verification-header-zone" style={{ marginBottom: '24px' }}>
+                    <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700 }}>{t.pricing.controlTitle}</h2>
                   </div>
-                  <div className="form-row" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <label className="label" style={{ fontSize: '12px', opacity: 0.6 }}>{t.pricing.goldPrice}</label>
-                    <input className="input premium-glass-input" name="gold" type="number" min="0" defaultValue={pricing.gold} />
-                  </div>
-                  <button className="btn-interactive approve" type="submit" style={{ marginTop: '8px', height: '42px' }}>
-                    <i className="fas fa-sync-alt"></i> {t.pricing.updatePrices}
-                  </button>
-                  {pricingSaved ? (
-                    <div style={{ marginTop: '8px' }} className="badge success">{t.pricing.saved}</div>
-                  ) : null}
-                </form>
-              </section>
+                  <form className="form" onSubmit={savePricing}>
+                    <div className="form-row" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <label className="label" style={{ fontSize: '12px', opacity: 0.6 }}>{t.pricing.silverPrice}</label>
+                      <input className="input premium-glass-input" name="silver" type="number" min="0" defaultValue={pricing.silver} />
+                    </div>
+                    <div className="form-row" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <label className="label" style={{ fontSize: '12px', opacity: 0.6 }}>{t.pricing.goldPrice}</label>
+                      <input className="input premium-glass-input" name="gold" type="number" min="0" defaultValue={pricing.gold} />
+                    </div>
+                    <button className="btn-interactive approve" type="submit" style={{ marginTop: '8px', height: '42px' }}>
+                      <i className="fas fa-sync-alt"></i> {t.pricing.updatePrices}
+                    </button>
+                    {pricingSaved ? (
+                      <div style={{ marginTop: '8px' }} className="badge success">{t.pricing.saved}</div>
+                    ) : null}
+                  </form>
+                </section>
+              ) : null}
 
               {/* کارت نمودار و آمارهای کلان سایت */}
               <section className="card highlight">

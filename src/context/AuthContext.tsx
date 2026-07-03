@@ -38,6 +38,7 @@ interface RegisterArtistPayload {
   email: string;
   password: string;
   artistName: string;
+  biography: string;
   sampleWorks: string[];
 }
 
@@ -276,7 +277,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         id: newId("artist"),
         name: payload.artistName,
         email: payload.email.trim(),
-        bio: "Artist account request is pending approval.",
+        bio: payload.biography.trim() || "Artist account request is pending approval.",
         verified: false,
         status: "pending",
         avatarUrl: defaultAvatar,

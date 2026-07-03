@@ -31,7 +31,7 @@ function UserLinkCard({ user }: { user: User }) {
 }
 
 export default function ProfilePage() {
-  const { currentUser, updateCurrentUser, users } = useAuth();
+  const { currentUser, updateCurrentUser, users, artists } = useAuth();
   const [editOpen, setEditOpen] = useState(false);
   const [avatarPreview, setAvatarPreview] = useState("");
   const [avatarError, setAvatarError] = useState("");
@@ -63,6 +63,9 @@ export default function ProfilePage() {
     currentUser.role === "artist"
       ? true
       : canUploadProfileImage(currentUser.subscription);
+  const linkedArtist = currentUser.artistId
+    ? artists.find((artist) => artist.id === currentUser.artistId)
+    : null;
 
   const handleAvatarFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -141,6 +144,18 @@ export default function ProfilePage() {
           </Link>
         </div>
       </section>
+
+      {linkedArtist ? (
+        <section className="card" style={{ marginTop: 18 }}>
+          <div className="section-title" style={{ marginTop: 0 }}>
+            <h2>Artist biography</h2>
+            <Link className="btn-ghost-small" href={`/artists/${linkedArtist.id}`}>
+              View artist profile
+            </Link>
+          </div>
+          <p className="page-description" style={{ margin: 0 }}>{linkedArtist.bio}</p>
+        </section>
+      ) : null}
 
       <section className="stats" style={{ marginTop: 18 }}>
         <div className="stat">

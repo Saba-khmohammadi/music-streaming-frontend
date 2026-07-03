@@ -88,6 +88,10 @@ export default function UserPublicProfilePage({
   const followedArtists = (profileUser.followedArtistIds ?? [])
     .map((id) => artists.find((artist) => artist.id === id))
     .filter(Boolean);
+  const linkedArtist = profileUser.artistId
+    ? artists.find((artist) => artist.id === profileUser.artistId)
+    : undefined;
+  const artistBiography = linkedArtist?.bio?.trim();
 
   return (
     <AppShell>
@@ -144,6 +148,22 @@ export default function UserPublicProfilePage({
           <span className="muted">Stream date</span>
         </div>
       </section>
+
+      {artistBiography ? (
+        <section className="card" style={{ marginTop: 18 }}>
+          <div className="section-title" style={{ marginTop: 0 }}>
+            <h2>Biography</h2>
+          </div>
+          <p className="page-description" style={{ margin: 0 }}>
+            {artistBiography}
+          </p>
+          {linkedArtist ? (
+            <Link className="btn ghost" href={`/artists/${linkedArtist.id}`} style={{ marginTop: 14 }}>
+              View artist profile
+            </Link>
+          ) : null}
+        </section>
+      ) : null}
 
       <div className="section-title">
         <h2>Followers</h2>

@@ -44,7 +44,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   
 
   const Nav = () => {
-    // ۴ آیتمِ ساب‌منو که قرار است زیر منوی ادمین لود شوند
+    // Admin and support both see the same dashboard sections. The dashboard page controls which actions each role can perform.
     const adminSubItems = [
       { id: 'verification', label: language === 'fa' ? 'درخواست‌های تایید' : 'Verification requests' },
       { id: 'tickets', label: language === 'fa' ? 'تیکت‌های پشتیبانی' : 'Support tickets' },
@@ -65,7 +65,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           const isAdminMenu = item.href === '/dashboard' || item.href === '/admin'; 
           const isActive = pathname.startsWith(item.href);
 
-          const displayLabel = item.label === 'admin' ? 'Notifications' : item.label;
+          const displayLabel = item.label;
 
           return (
             <div key={item.href} className="nav-item-group" style={{ display: 'flex', flexDirection: 'column', width: '100%' }}>

@@ -72,18 +72,19 @@ function LoginContent() {
     event.preventDefault();
     setError('');
     const form = new FormData(event.currentTarget);
-    const uploadedSamples = form
+    const sampleWorks = form
       .getAll('sampleFiles')
       .filter((item): item is File => item instanceof File && Boolean(item.name))
       .map((file) => file.name);
-    const typedSamples = String(form.get('sampleWorks'))
-      .split(',')
-      .map((item) => item.trim())
-      .filter(Boolean);
-    const sampleWorks = [...uploadedSamples, ...typedSamples];
+    const biography = String(form.get('biography')).trim();
 
     if (!sampleWorks.length) {
-      setError('Artist signup requires at least one MP3 sample file or one sample link/name.');
+      setError('Artist signup requires at least one MP3 sample file.');
+      return;
+    }
+
+    if (!biography) {
+      setError('Artist signup requires a biography.');
       return;
     }
 
@@ -92,6 +93,7 @@ function LoginContent() {
         email: String(form.get('email')),
         password: String(form.get('password')),
         artistName: String(form.get('artistName')),
+        biography,
         sampleWorks
       });
       router.push('/home');
@@ -231,7 +233,7 @@ function LoginContent() {
                 <input className="input" name="sampleFiles" type="file" accept=".mp3,audio/mpeg" multiple />
                 <small className="muted">Choose one or more MP3 samples from your computer. The mock frontend stores the selected file names.</small>
               </div>
-              <div className="form-row"><label className="label">Extra sample links or names</label><textarea className="textarea" name="sampleWorks" placeholder="Optional: separate extra sample file names or links with commas" /></div>
+              <div className="form-row"><label className="label">Biography</label><textarea className="textarea" name="biography" placeholder="Write a short artist biography that will be shown on your artist profile" required /></div>
               <button className="btn primary block">Submit artist account request</button>
               <p className="muted">After submission, the account will be marked as pending approval.</p>
             </form>
@@ -256,7 +258,7 @@ function LoginContent() {
             <div>
               <h4 style={{ margin: '0 0 4px 0', color: 'inherit', fontSize: '15px', fontWeight: 'bold' }}>1. Information we collect</h4>
               <p className="page-description" style={{ fontSize: '13px' }}>
-                We may store the details you add to the app, including your name, email address, password, birth date, gender, selected role, followed artists, playlists, library items, notifications, and artist sample file names or links.
+                We may store the details you add to the app, including your name, email address, password, birth date, gender, selected role, followed artists, playlists, library items, notifications, and artist sample file names and biography.
               </p>
             </div>
 

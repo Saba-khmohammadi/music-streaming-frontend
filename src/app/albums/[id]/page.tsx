@@ -11,6 +11,7 @@ import { getCollection } from '@/lib/storage';
 import { formatDate, formatNumber } from '@/lib/format';
 import type { Album, Artist, Track } from '@/types/domain';
 import { canSeeAnalytics } from '@/lib/rules';
+import { trackStreamCount } from '@/lib/artistStats';
 
 export default function AlbumPage({ params }: { params: { id: string } }) {
   const { currentUser } = useAuth();
@@ -65,8 +66,8 @@ export default function AlbumPage({ params }: { params: { id: string } }) {
 
   const artist = artists.find((item) => item.id === album.artistId);
   const albumTracks = album.trackIds.map((id) => tracks.find((track) => track.id === id)).filter(Boolean) as Track[];
-  const totalListeners = albumTracks.reduce((sum, track) => sum + track.listeners, 0);
-  const totalStreams = albumTracks.reduce((sum, track) => sum + track.streams, 0);
+  const totalStreams = albumTracks.reduce((sum, track) => sum + trackStreamCount(track), 0);
+  const totalListeners = totalStreams;
 
   return (
     <AppShell>

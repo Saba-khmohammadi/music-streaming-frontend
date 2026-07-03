@@ -16,9 +16,11 @@ import {
   setCollection,
   setCurrentUserId,
 } from "@/lib/storage";
+import { syncArtistsMonthlyStats } from "@/lib/artistStats";
 import type {
   Artist,
   SubscriptionTier,
+  Track,
   User,
   UserPreferences,
 } from "@/types/domain";
@@ -117,7 +119,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isReady, setReady] = useState(false);
 
   const refreshUsers = useCallback(() => {
-    const nextArtists = getCollection("artists");
+    const storedArtists = getCollection("artists");
+    const tracks = getCollection("tracks") as Track[];
+    const nextArtists = syncArtistsMonthlyStats(storedArtists, tracks);
+    const artistsChanged = nextArtists.some(
+      (artist, index) => artist !== storedArtists[index],
+    );
+
+    if (artistsChanged) setCollection("artists", nextArtists);
+
     const nextUsers = normalizeUsers(getCollection("users"), nextArtists);
     setArtists(nextArtists);
     setUsers(nextUsers);
@@ -136,6 +146,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         !detail?.key ||
         detail.key === "users" ||
         detail.key === "artists" ||
+        detail.key === "tracks" ||
         detail.key === "reset"
       ) {
         refreshUsers();

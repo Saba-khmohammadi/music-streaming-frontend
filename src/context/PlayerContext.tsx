@@ -18,7 +18,9 @@ import {
   setCollection,
 } from "@/lib/storage";
 import { getMediaUrl, migrateTrackAudioToIndexedDb } from "@/lib/mediaStorage";
-import type { RepeatMode, Track } from "@/types/domain";
+import { syncArtistsMonthlyStats } from "@/lib/artistStats";
+import { canStartDailyStream, dailyStreamLimit } from "@/lib/rules";
+import type { Artist, RepeatMode, Track, User } from "@/types/domain";
 
 interface PlayerContextValue {
   tracks: Track[];
@@ -29,6 +31,7 @@ interface PlayerContextValue {
   progress: number;
   repeatMode: RepeatMode;
   shuffle: boolean;
+  playbackNotice: string;
   playTrack: (trackId: string, queueIds?: string[]) => void;
   togglePlay: () => void;
   next: () => void;
@@ -39,6 +42,7 @@ interface PlayerContextValue {
   toggleShuffle: () => void;
   addToQueue: (trackId: string) => void;
   removeFromQueue: (trackId: string) => void;
+  clearPlaybackNotice: () => void;
 }
 
 const PlayerContext = createContext<PlayerContextValue | undefined>(undefined);
@@ -51,6 +55,16 @@ const getTodayKey = () => {
   return `${year}-${month}-${day}`;
 };
 
+const getTodayStreamCount = (
+  user: Pick<User, "dailyStreams" | "dailyStreamsDate">,
+) =>
+  user.dailyStreamsDate === getTodayKey() ? Number(user.dailyStreams ?? 0) : 0;
+
+const getDailyLimitNotice = (user: Pick<User, "subscription">) => {
+  const limit = dailyStreamLimit(user.subscription);
+  return `Base users can play up to ${limit} songs per day. You have reached today's daily stream limit. Upgrade to Silver or Gold to keep listening.`;
+};
+
 export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const { currentUser, refreshUsers } = useAuth();
   const [tracks, setTracks] = useState<Track[]>([]);
@@ -61,6 +75,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [progress, setProgress] = useState(0);
   const [repeatMode, setRepeat] = useState<RepeatMode>("off");
   const [shuffle, setShuffle] = useState(false);
+  const [playbackNotice, setPlaybackNotice] = useState("");
   const [audioElement, setAudioElement] = useState<HTMLAudioElement | null>(
     null,
   );
@@ -216,6 +231,27 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const registerStream = useCallback(
     (trackId: string) => {
       const streamerId = getCurrentUserId() ?? currentUser?.id;
+      const latestUsers = getCollection("users") as User[];
+      const activeUser = streamerId
+        ? latestUsers.find((user) => user.id === streamerId) ?? currentUser
+        : currentUser;
+
+      if (activeUser) {
+        const currentDailyStreams = getTodayStreamCount(activeUser);
+        if (!canStartDailyStream(activeUser.subscription, currentDailyStreams)) {
+          setPlaybackNotice(getDailyLimitNotice(activeUser));
+          if (audioElement) {
+            try {
+              audioElement.pause();
+            } catch {
+              // Ignore browser audio state errors.
+            }
+          }
+          setPlaying(false);
+          return false;
+        }
+      }
+
       const latestTracks = getCollection("tracks") as Track[];
       let trackFound = false;
 
@@ -241,15 +277,19 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
       if (!trackFound) {
         setTracks(latestTracks);
-        return latestTracks;
+        return false;
       }
 
+      const latestArtists = getCollection("artists") as Artist[];
+      const updatedArtists = syncArtistsMonthlyStats(latestArtists, updatedTracks);
+
+      setPlaybackNotice("");
       setCollection("tracks", updatedTracks);
+      setCollection("artists", updatedArtists);
       setTracks(updatedTracks);
 
       if (streamerId) {
         const today = getTodayKey();
-        const latestUsers = getCollection("users");
         const updatedUsers = latestUsers.map((user) => {
           if (user.id !== streamerId) return user;
 
@@ -268,22 +308,37 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         refreshUsers();
       }
 
-      return updatedTracks;
+      return true;
     },
-    [currentUser?.id, refreshUsers],
+    [audioElement, currentUser, refreshUsers],
   );
 
   const countStreamForTrack = useCallback(
     (trackId: string) => {
-      registerStream(trackId);
+      const streamRegistered = registerStream(trackId);
+      if (!streamRegistered) return false;
+
       countedPlaybackRef.current = { trackId, counted: true };
+      return true;
     },
     [registerStream],
   );
 
   const playTrack = useCallback(
     (trackId: string, nextQueueIds?: string[]) => {
-      countStreamForTrack(trackId);
+      const isSameTrack = currentTrackId === trackId;
+
+      if (!countStreamForTrack(trackId)) return;
+
+      if (audioElement) {
+        try {
+          audioElement.pause();
+          audioElement.currentTime = 0;
+        } catch {
+          // Some browsers can throw while the audio source is still loading.
+        }
+      }
+
       setCurrentTrackId(trackId);
       setQueueIds(
         nextQueueIds && nextQueueIds.length > 0
@@ -292,8 +347,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       );
       setProgress(0);
       setPlaying(true);
+
+      if (isSameTrack && audioElement) {
+        audioElement.play().catch(() => {});
+      }
     },
-    [countStreamForTrack],
+    [audioElement, countStreamForTrack, currentTrackId],
   );
 
   const togglePlay = useCallback(() => {
@@ -314,9 +373,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         if (isAtEnd) {
           audioElement.currentTime = 0;
           setProgress(0);
-          countStreamForTrack(currentTrackId);
+          if (!countStreamForTrack(currentTrackId)) return value;
         } else if (isAtBeginning && !alreadyCountedThisPlayback) {
-          countStreamForTrack(currentTrackId);
+          if (!countStreamForTrack(currentTrackId)) return value;
         }
       }
 
@@ -334,7 +393,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     if (!queueIds.length || !currentTrackId) return;
 
     if (repeatMode === "one") {
-      countStreamForTrack(currentTrackId);
+      if (!countStreamForTrack(currentTrackId)) return;
       setProgress(0);
       if (audioElement) {
         audioElement.currentTime = 0;
@@ -360,7 +419,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    countStreamForTrack(nextTrackId);
+    if (!countStreamForTrack(nextTrackId)) return;
     setCurrentTrackId(nextTrackId);
     setProgress(0);
     setPlaying(true);
@@ -391,7 +450,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     if (!queueIds.length || !currentTrackId) return;
     const index = queueIds.indexOf(currentTrackId);
     const previousTrackId = queueIds[Math.max(0, index - 1)];
-    countStreamForTrack(previousTrackId);
+    if (!countStreamForTrack(previousTrackId)) return;
     setCurrentTrackId(previousTrackId);
     setProgress(0);
     setPlaying(true);
@@ -421,6 +480,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   const setRepeatMode = useCallback((mode: RepeatMode) => setRepeat(mode), []);
   const toggleShuffle = useCallback(() => setShuffle((value) => !value), []);
+  const clearPlaybackNotice = useCallback(() => setPlaybackNotice(""), []);
   const addToQueue = useCallback(
     (trackId: string) =>
       setQueueIds((prev) =>
@@ -444,6 +504,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       progress,
       repeatMode,
       shuffle,
+      playbackNotice,
       playTrack,
       togglePlay,
       next,
@@ -454,13 +515,16 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       toggleShuffle,
       addToQueue,
       removeFromQueue,
+      clearPlaybackNotice,
     }),
     [
       addToQueue,
+      clearPlaybackNotice,
       currentTrack,
       isPlaying,
       next,
       playTrack,
+      playbackNotice,
       previous,
       progress,
       queue,

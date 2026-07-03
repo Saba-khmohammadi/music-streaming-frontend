@@ -7,14 +7,15 @@ import { getCollection } from '@/lib/storage';
 import type { Album, Artist, Track } from '@/types/domain';
 import { canSeeAnalytics } from '@/lib/rules';
 import { isEarlyAccessActive } from '@/lib/earlyAccess';
+import { trackStreamCount } from '@/lib/artistStats';
 
 
 export default function AlbumCard({ album, artist }: { album: Album; artist?: Artist }) {
   const { currentUser } = useAuth();
   const tracks = getCollection('tracks') as Track[];
   const albumTracks = tracks.filter((track) => album.trackIds.includes(track.id));
-  const listeners = albumTracks.reduce((sum, track) => sum + track.listeners, 0);
-  const streams = albumTracks.reduce((sum, track) => sum + track.streams, 0);
+  const streams = albumTracks.reduce((sum, track) => sum + trackStreamCount(track), 0);
+  const listeners = streams;
   const isEarly = isEarlyAccessActive(album);
 
   return (

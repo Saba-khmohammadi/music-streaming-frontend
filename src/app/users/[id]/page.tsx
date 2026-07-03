@@ -5,7 +5,7 @@ import AppShell from "@/components/AppShell";
 import PageHeader from "@/components/PageHeader";
 import { useAuth } from "@/context/AuthContext";
 import { formatNumber } from "@/lib/format";
-import { displayRoleLabel, displaySubscriptionLabel } from "@/lib/rules";
+import { dailyStreamLimit, displayRoleLabel, displaySubscriptionLabel } from "@/lib/rules";
 import type { User } from "@/types/domain";
 
 const getTodayKey = () => {
@@ -75,6 +75,10 @@ export default function UserPublicProfilePage({
     profileUser.dailyStreamsDate && profileUser.dailyStreamsDate !== today
       ? 0
       : profileUser.dailyStreams;
+  const streamLimit = dailyStreamLimit(profileUser.subscription);
+  const streamLimitLabel = Number.isFinite(streamLimit)
+    ? ` / ${formatNumber(streamLimit)}`
+    : "";
   const followingUsers = (profileUser.followedUserIds ?? [])
     .map((id) => users.find((user) => user.id === id))
     .filter(Boolean) as User[];
@@ -129,7 +133,10 @@ export default function UserPublicProfilePage({
           <span className="muted">Following</span>
         </div>
         <div className="stat">
-          <strong>{formatNumber(displayedDailyStreams)}</strong>
+          <strong>
+            {formatNumber(displayedDailyStreams)}
+            {streamLimitLabel}
+          </strong>
           <span className="muted">Daily streams</span>
         </div>
         <div className="stat">

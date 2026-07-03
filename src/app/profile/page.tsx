@@ -6,7 +6,7 @@ import AppShell from "@/components/AppShell";
 import Modal from "@/components/Modal";
 import PageHeader from "@/components/PageHeader";
 import { useAuth } from "@/context/AuthContext";
-import { canUploadProfileImage, subscriptionLabels } from "@/lib/rules";
+import { canUploadProfileImage, dailyStreamLimit, subscriptionLabels } from "@/lib/rules";
 import { formatNumber } from "@/lib/format";
 import type { User } from "@/types/domain";
 
@@ -48,6 +48,10 @@ export default function ProfilePage() {
     currentUser.dailyStreamsDate && currentUser.dailyStreamsDate !== today
       ? 0
       : currentUser.dailyStreams;
+  const streamLimit = dailyStreamLimit(currentUser.subscription);
+  const streamLimitLabel = Number.isFinite(streamLimit)
+    ? ` / ${formatNumber(streamLimit)}`
+    : "";
   const followingUsers = (currentUser.followedUserIds ?? [])
     .map((id) => users.find((item) => item.id === id))
     .filter(Boolean) as User[];
@@ -148,7 +152,10 @@ export default function ProfilePage() {
           <span className="muted">Following</span>
         </div>
         <div className="stat">
-          <strong>{formatNumber(displayedDailyStreams)}</strong>
+          <strong>
+            {formatNumber(displayedDailyStreams)}
+            {streamLimitLabel}
+          </strong>
           <span className="muted">Daily streams</span>
         </div>
         <div className="stat">
@@ -194,9 +201,9 @@ export default function ProfilePage() {
         <div className="card" style={{ marginTop: 18 }}>
           <span className="badge warning">Base subscription limit</span>
           <p className="muted">
-            Base users cannot change their profile image. The file chooser is
-            available in edit mode, but saving a new profile image is blocked
-            unless the account is Silver or Gold.
+            Base users cannot change their profile image and can play up to 60
+            streams per day. After reaching 60 daily streams, playback is blocked
+            until the next day or until the account is upgraded to Silver or Gold.
           </p>
         </div>
       ) : null}

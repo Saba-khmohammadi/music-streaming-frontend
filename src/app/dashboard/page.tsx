@@ -7,6 +7,7 @@ import PageHeader from '@/components/PageHeader';
 import { useAuth } from '@/context/AuthContext';
 import { calculateArtistReward, canUseAdminPricing, canUseSupportDashboard, displayRoleLabel } from '@/lib/rules';
 import { formatCurrency, formatDate, formatNumber } from '@/lib/format';
+import { trackStreamCount } from '@/lib/artistStats';
 import { getCollection, newId, setCollection } from '@/lib/storage';
 import type { AppNotification, Artist, AuditRow, SubscriptionPricing, Ticket, Track, UserPreferences } from '@/types/domain';
 
@@ -306,21 +307,10 @@ export default function DashboardPage() {
     return artists.map((artist) => {
       const artistTracks = tracks.filter((track) => track.artistId === artist.id);
       const storedRow = storedAuditRows.find((row) => row.artistId === artist.id);
-      const uniqueStreamerIds = new Set<string>();
-      let hasTrackedUniqueStreamers = false;
-
-      artistTracks.forEach((track) => {
-        if (track.uniqueStreamerIds?.length) {
-          hasTrackedUniqueStreamers = true;
-          track.uniqueStreamerIds.forEach((streamerId) => uniqueStreamerIds.add(streamerId));
-        }
-      });
-
-      const trackStreamTotal = artistTracks.reduce((sum, track) => sum + (track.streams ?? 0), 0);
+      const trackStreamTotal = artistTracks.reduce((sum, track) => sum + trackStreamCount(track), 0);
       const streamers = artistTracks.length ? trackStreamTotal : storedRow?.streams ?? artist.monthlyStreams ?? 0;
-      const uniqueStreamers = hasTrackedUniqueStreamers
-        ? uniqueStreamerIds.size
-        : storedRow?.uniqueListeners ?? artist.monthlyListeners ?? 0;
+      // Per project requirement, listener/streamer counts are non-unique plays.
+      const uniqueStreamers = streamers;
 
       return {
         id: storedRow?.id ?? `audit-${artist.id}`,

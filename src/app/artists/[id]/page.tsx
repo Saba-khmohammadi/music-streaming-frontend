@@ -10,6 +10,7 @@ import { canSeeAnalytics } from '@/lib/rules';
 import { getPublicAlbums, getPublicTracks, syncExpiredEarlyAccess } from '@/lib/earlyAccess';
 import { getCollection, setCollection } from '@/lib/storage';
 import { formatNumber } from '@/lib/format';
+import { getArtistMonthlyStats } from '@/lib/artistStats';
 import type { Album, Track } from '@/types/domain';
 
 export default function ArtistProfilePage({ params }: { params: { id: string } }) {
@@ -36,6 +37,7 @@ export default function ArtistProfilePage({ params }: { params: { id: string } }
   if (!artist) return <AppShell><PageHeader title="Artist not found" /></AppShell>;
   const artistAlbums = publicAlbums.filter((album) => album.artistId === artist.id);
   const artistTracks = publicTracks.filter((track) => track.artistId === artist.id);
+  const artistStats = getArtistMonthlyStats(artist.id, tracks);
   const followedArtistIds = currentUser?.followedArtistIds ?? [];
   const followed = followedArtistIds.includes(artist.id);
   const isOwnArtistProfile = currentUser?.artistId === artist.id;
@@ -89,8 +91,8 @@ export default function ArtistProfilePage({ params }: { params: { id: string } }
         <div className="stat"><strong>{formatNumber(artist.followers)}</strong><span className="muted">Followers</span></div>
         {showAnalytics ? (
           <>
-            <div className="stat"><strong>{formatNumber(artist.monthlyListeners)}</strong><span className="muted">Monthly listeners</span></div>
-            <div className="stat"><strong>{formatNumber(artist.monthlyStreams)}</strong><span className="muted">Monthly streams</span></div>
+            <div className="stat"><strong>{formatNumber(artistStats.monthlyListeners)}</strong><span className="muted">Monthly listeners</span></div>
+            <div className="stat"><strong>{formatNumber(artistStats.monthlyStreams)}</strong><span className="muted">Monthly streamers</span></div>
           </>
         ) : (
           <>

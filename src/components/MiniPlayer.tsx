@@ -11,7 +11,7 @@ import { canSeeAnalytics } from '@/lib/rules';
 
 export function MiniPlayer() {
   const { currentUser } = useAuth();
-  const { currentTrack, queue, isPlaying, progress, volume, repeatMode, shuffle, togglePlay, next, previous, seek, setVolume, setRepeatMode, toggleShuffle, removeFromQueue } = usePlayer();
+  const { currentTrack, queue, isPlaying, progress, volume, repeatMode, shuffle, playbackNotice, togglePlay, next, previous, seek, setVolume, setRepeatMode, toggleShuffle, removeFromQueue, clearPlaybackNotice } = usePlayer();
   const [showQueue, setShowQueue] = useState(false);
   const [showLyrics, setShowLyrics] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -201,6 +201,20 @@ export function MiniPlayer() {
         </div>
 
       </section>
+
+      {playbackNotice ? (
+        <div className="player-limit-notice" role="alert">
+          <span>{playbackNotice}</span>
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={clearPlaybackNotice}
+            title="Dismiss"
+          >
+            <i className="fas fa-times"></i>
+          </button>
+        </div>
+      ) : null}
 
       {showQueue ? (
         <div className="modal-backdrop" onClick={() => setShowQueue(false)}>

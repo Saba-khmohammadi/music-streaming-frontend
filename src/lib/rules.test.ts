@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateArtistReward, canAccessEarlyRelease, canCreatePlaylist, canDownloadTrack, canManageWorks, canSeeAnalytics, canUploadProfileImage, playlistLimit } from './rules';
+import { calculateArtistReward, canAccessEarlyRelease, canCreatePlaylist, canDownloadTrack, canManageWorks, canSeeAnalytics, canStartDailyStream, canUploadProfileImage, dailyStreamLimit, playlistLimit } from './rules';
 
 describe('subscription and access rules', () => {
   it('limits base users to six playlists', () => {
@@ -12,6 +12,13 @@ describe('subscription and access rules', () => {
 
   it('allows gold users to create unlimited playlists', () => {
     expect(playlistLimit('gold')).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  it('limits base users to sixty daily streams', () => {
+    expect(dailyStreamLimit('base')).toBe(60);
+    expect(canStartDailyStream('base', 59)).toBe(true);
+    expect(canStartDailyStream('base', 60)).toBe(false);
+    expect(canStartDailyStream('silver', 200)).toBe(true);
   });
 
   it('blocks playlist creation after base limit', () => {

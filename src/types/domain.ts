@@ -1,3 +1,5 @@
+// src/types/domain.ts
+
 export type UserRole = 'listener' | 'artist' | 'support' | 'admin';
 export type SubscriptionTier = 'base' | 'silver' | 'gold';
 export type VerificationStatus = 'pending' | 'approved' | 'rejected';
@@ -53,8 +55,11 @@ export interface Album {
   artistId: string;
   coverUrl: string;
   releaseDate: string;
+  releaseDateTime?: string;
   isEarlyAccess?: boolean;
   earlyAccessStartedAt?: string;
+  earlyAccessNotified?: boolean; // برای Early Access (Gold users)
+  releaseNotified?: boolean; // برای انتشار عمومی (Base & Silver users)
   genre: string;
   trackIds: string[];
   type: 'album' | 'single';
@@ -68,11 +73,14 @@ export interface Track {
   coverUrl: string;
   duration: number;
   releaseDate: string;
+  releaseDateTime?: string;
   isEarlyAccess?: boolean;
   earlyAccessStartedAt?: string;
   listeners: number;
   streams: number;
   uniqueStreamerIds?: string[];
+  earlyAccessNotified?: boolean; // برای Early Access (Gold users)
+  releaseNotified?: boolean; // برای انتشار عمومی (Base & Silver users)
   lyrics?: string;
   genre: string;
   collaborators?: string[];

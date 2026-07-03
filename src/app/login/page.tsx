@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, Suspense, useState, useMemo } from 'react';
+import { FormEvent, Suspense, useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/context/AuthContext';
@@ -13,6 +13,16 @@ function LoginContent() {
   const [tab, setTab] = useState<'login' | 'listener' | 'artist' | 'reset'>('login');
   const [error, setError] = useState('');
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  
+  // ✅ State با مقدار اولیه خالی و mounted guard
+  const [artists, setArtists] = useState<Artist[]>([]);
+  const [mounted, setMounted] = useState(false);
+
+  // ✅ دریافت دیتا فقط در client
+  useEffect(() => {
+    setArtists(getCollection('artists') as Artist[]);
+    setMounted(true);
+  }, []);
 
   const handleLogin = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -84,10 +94,6 @@ function LoginContent() {
     setError('Password recovery link is mocked; no email will be sent.');
   };
 
-  const artists = useMemo(() => {
-    return getCollection('artists') as Artist[];
-  }, []);
-
   return (
     <main className="auth-page">
       <section className="auth-panel">
@@ -105,15 +111,16 @@ function LoginContent() {
             {/* بخش دایره‌های رو هم افتاده (Glassmorphism) */}
             <div className="hero-community-box" hidden-mobile>
             <div className="avatar-pile">
-              {artists.slice(0, 4).map((artist) => (
+              {/* ✅ فقط در client رندر کن */}
+              {mounted && artists.slice(0, 4).map((artist) => (
                 <img 
                   key={artist.id} 
-                  src={artist.avatarUrl || '/default-artist.png'} // اگر آدرس عکس نداشت، یه عکس پیش‌فرض بذار
+                  src={artist.avatarUrl || '/default-artist.png'}
                   alt={artist.name} 
                   title={artist.name}
                 />
               ))}
-              {artists.length > 4 && (
+              {mounted && artists.length > 4 && (
                 <div className="avatar-more">+{artists.length - 4}K</div>
               )}
             </div>

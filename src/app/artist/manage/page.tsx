@@ -10,27 +10,19 @@ import { canManageWorks, canSeeAnalytics } from '@/lib/rules';
 import { getCollection, newId, setCollection } from '@/lib/storage';
 import { formatCurrency, formatNumber } from '@/lib/format';
 import { createEarlyAccessMeta, syncExpiredEarlyAccess } from '@/lib/earlyAccess';
+import { processReleaseNotifications } from '@/lib/releaseNotifications';
 import type { Album, Artist, Track } from '@/types/domain';
 
 export default function ArtistManagePage() {
   const { currentUser } = useAuth();
-  const [tracks, setTracks] = useState<Track[]>(getCollection('tracks'));
-  const [albums, setAlbums] = useState<Album[]>(getCollection('albums'));
+  
+  // ✅ State با مقدار اولیه خالی برای جلوگیری از hydration mismatch
+  const [mounted, setMounted] = useState(false);
+  const [tracks, setTracks] = useState<Track[]>([]);
+  const [albums, setAlbums] = useState<Album[]>([]);
+  const [artists, setArtists] = useState<Artist[]>([]);
   const [editingTrack, setEditingTrack] = useState<Track | null>(null);
-  const artists = getCollection('artists') as Artist[];
   const [releaseType, setReleaseType] = useState<'single' | 'album'>('single');
-
-  useEffect(() => {
-    const syncReleases = () => {
-      const synced = syncExpiredEarlyAccess();
-      setTracks(synced.tracks);
-      setAlbums(synced.albums);
-    };
-
-    syncReleases();
-    const timer = window.setInterval(syncReleases, 1000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   const [albumTracks, setAlbumTracks] = useState([
     {
@@ -43,6 +35,65 @@ export default function ArtistManagePage() {
       releaseDate: ''
     }
   ]);
+
+  // ✅ تابع به‌روز کردن دیتا
+  const refreshData = () => {
+    setTracks(getCollection('tracks') as Track[]);
+    setAlbums(getCollection('albums') as Album[]);
+    setArtists(getCollection('artists') as Artist[]);
+  };
+
+  // ✅ mounted guard
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  // ✅ دریافت دیتا فقط در client
+  useEffect(() => {
+    if (!mounted) return;
+
+    const syncReleases = () => {
+      // ✅ پردازش همه نوتیفیکیشن‌ها (هم Early Access و هم Public Release)
+      processReleaseNotifications();
+
+      // ✅ به‌روز کردن state از storage
+      refreshData();
+      
+      // Early Access sync (برای غیرفعال کردن early access بعد از انقضای زمان)
+      const synced = syncExpiredEarlyAccess();
+      setTracks(synced.tracks);
+      setAlbums(synced.albums);
+    };
+
+    // دریافت آرتیست‌ها
+    refreshData();
+
+    syncReleases();
+    // ✅ Interval 30 ثانیه
+    const timer = window.setInterval(syncReleases, 30000);
+    return () => window.clearInterval(timer);
+  }, [mounted]);
+
+  // ✅ اضافه کردن event listener برای به‌روز شدن خودکار
+  useEffect(() => {
+    if (!mounted) return;
+
+    const handleStorageUpdate = (event: CustomEvent) => {
+      const { key } = event.detail;
+      // اگر هر کدام از کلیدهای مربوط به دیتا تغییر کرد، refresh کن
+      if (key === 'tracks' || key === 'albums' || key === 'artists' || key === 'reset') {
+        refreshData();
+      }
+    };
+
+    // اضافه کردن event listener
+    window.addEventListener('storage-update', handleStorageUpdate as EventListener);
+
+    return () => {
+      window.removeEventListener('storage-update', handleStorageUpdate as EventListener);
+    };
+  }, [mounted]);
+
   const artist = currentUser?.artistId
     ? artists.find((item) => item.id === currentUser.artistId)
     : null;
@@ -80,6 +131,11 @@ export default function ArtistManagePage() {
   const editTrack = (track: Track) => {
     setEditingTrack(track);
   };
+
+  // ✅ اگر mount نشده، چیزی رندر نکن
+  if (!mounted) {
+    return <AppShell><div /></AppShell>;
+  }
 
   if (!currentUser) return <AppShell><div /></AppShell>;
 
@@ -131,7 +187,7 @@ export default function ArtistManagePage() {
         .split(',')
         .map((x) => x.trim())
         .filter(Boolean);
-      const releaseDate = String(form.get('releaseDate')) || new Date().toISOString().slice(0, 10);
+      const releaseDate = String(form.get('releaseDate')) || new Date().toISOString().slice(0, 16);
       const audioFile = form.get('audio');
       const coverFile = form.get('cover');
 
@@ -179,7 +235,7 @@ export default function ArtistManagePage() {
       const albumId = newId("album");
       const albumTitle = String(form.get('albumTitle'));
       const albumGenre = String(form.get('albumGenre'));
-      const albumReleaseDate = String(form.get('albumReleaseDate')) || new Date().toISOString().slice(0, 10);
+      const albumReleaseDate = String(form.get('albumReleaseDate')) || new Date().toISOString().slice(0, 16);
       const albumCoverFile = form.get('albumCover');
       const albumCoverUrl = albumCoverFile instanceof File ? await fileToBase64(albumCoverFile) : "";
 
@@ -232,6 +288,9 @@ export default function ArtistManagePage() {
           audioUrl: trackAudioUrl,
           duration: trackDuration,
           releaseDate: trackReleaseDate,
+          releaseDateTime: trackReleaseDate,
+          earlyAccessNotified: false,
+          releaseNotified: false,
           ...earlyAccessMeta,
           listeners: 0,
           streams: 0
@@ -244,6 +303,9 @@ export default function ArtistManagePage() {
         artistId: artist.id,
         coverUrl: albumCoverUrl,
         releaseDate: albumReleaseDate,
+        releaseDateTime: albumReleaseDate,
+        earlyAccessNotified: false,
+        releaseNotified: false,
         ...earlyAccessMeta,
         genre: albumGenre,
         type: "album",
@@ -285,7 +347,7 @@ export default function ArtistManagePage() {
       .split(',')
       .map((x) => x.trim())
       .filter(Boolean);
-    const releaseDate = String(form.get('releaseDate')) || new Date().toISOString().slice(0, 10);
+    const releaseDate = String(form.get('releaseDate')) || new Date().toISOString().slice(0, 16);
     const audioFile = form.get('audio');
     const coverFile = form.get('cover');
 
@@ -306,6 +368,9 @@ export default function ArtistManagePage() {
       audioUrl,
       duration,
       releaseDate,
+      releaseDateTime: releaseDate,
+      earlyAccessNotified: false,
+      releaseNotified: false,
       ...earlyAccessMeta,
       listeners: 0,
       streams: 0,
@@ -421,8 +486,12 @@ export default function ArtistManagePage() {
                 </div>
 
                 <div className="form-row">
-                  <label className="label">Release date</label>
-                  <input className="input" name="releaseDate" type="date" />
+                  <label className="label">Release date & time</label>
+                  <input 
+                    className="input" 
+                    name="releaseDate" 
+                    type="datetime-local" 
+                  />
                 </div>
 
                 <div className="form-row">
@@ -476,8 +545,12 @@ export default function ArtistManagePage() {
                 </div>
 
                 <div className="form-row">
-                  <label className="label">Release date</label>
-                  <input className="input" name="albumReleaseDate" type="date" />
+                  <label className="label">Release date & time</label>
+                  <input 
+                    className="input" 
+                    name="albumReleaseDate" 
+                    type="datetime-local" 
+                  />
                 </div>
 
                 <div className="form-row">
@@ -518,10 +591,10 @@ export default function ArtistManagePage() {
                       </div>
 
                       <div className="form-row">
-                        <label className="label">Release date</label>
+                        <label className="label">Release date & time</label>
                         <input
                           className="input"
-                          type="date"
+                          type="datetime-local"
                           name={`trackReleaseDate-${index}`}
                         />
                       </div>

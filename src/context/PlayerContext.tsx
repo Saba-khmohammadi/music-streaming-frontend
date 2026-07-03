@@ -42,7 +42,7 @@ interface PlayerContextValue {
 const PlayerContext = createContext<PlayerContextValue | undefined>(undefined);
 
 export function PlayerProvider({ children }: { children: React.ReactNode }) {
-  const { currentUser } = useAuth();
+  const { currentUser, refreshUsers } = useAuth();
   const [tracks, setTracks] = useState<Track[]>([]);
   const [currentTrackId, setCurrentTrackId] = useState<string | undefined>();
   const [queueIds, setQueueIds] = useState<string[]>([]);
@@ -208,8 +208,27 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
     setCollection('tracks', updatedTracks);
     setTracks(updatedTracks);
+
+    if (streamerId) {
+      const today = new Date().toISOString().slice(0, 10);
+      const latestUsers = getCollection('users');
+      const updatedUsers = latestUsers.map((user) => {
+        if (user.id !== streamerId) return user;
+
+        const currentDailyStreams = user.dailyStreamsDate === today ? user.dailyStreams : 0;
+        return {
+          ...user,
+          dailyStreams: currentDailyStreams + 1,
+          dailyStreamsDate: today
+        };
+      });
+
+      setCollection('users', updatedUsers);
+      refreshUsers();
+    }
+
     return updatedTracks;
-  }, [currentUser?.id]);
+  }, [currentUser?.id, refreshUsers]);
 
   const playTrack = useCallback((trackId: string, nextQueueIds?: string[]) => {
     registerStream(trackId);

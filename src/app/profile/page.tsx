@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { ChangeEvent, FormEvent, useState } from 'react';
 import AppShell from '@/components/AppShell';
 import Modal from '@/components/Modal';
@@ -9,12 +10,15 @@ import { canUploadProfileImage, subscriptionLabels } from '@/lib/rules';
 import { formatNumber } from '@/lib/format';
 
 export default function ProfilePage() {
-  const { currentUser, updateCurrentUser } = useAuth();
+  const { currentUser, updateCurrentUser, users } = useAuth();
   const [editOpen, setEditOpen] = useState(false);
   const [avatarPreview, setAvatarPreview] = useState('');
   const [avatarError, setAvatarError] = useState('');
 
   if (!currentUser) return <AppShell><div /></AppShell>;
+
+  const today = new Date().toISOString().slice(0, 10);
+  const displayedDailyStreams = currentUser.dailyStreamsDate && currentUser.dailyStreamsDate !== today ? 0 : currentUser.dailyStreams;
 
   const profileImageAllowed =
   currentUser.role === 'artist'
@@ -83,14 +87,42 @@ export default function ProfilePage() {
         </div>
         <div style={{ display: 'grid', gap: 10 }}>
           <button className="btn primary" onClick={() => setEditOpen(true)}>Edit profile</button>
+          <Link className="btn ghost" href="/users">Find users</Link>
         </div>
       </section>
 
       <section className="stats" style={{ marginTop: 18 }}>
         <div className="stat"><strong>{formatNumber(currentUser.followers)}</strong><span className="muted">Followers</span></div>
         <div className="stat"><strong>{formatNumber(currentUser.following)}</strong><span className="muted">Following</span></div>
-        <div className="stat"><strong>{formatNumber(currentUser.dailyStreams)}</strong><span className="muted">Daily streams</span></div>
+        <div className="stat"><strong>{formatNumber(displayedDailyStreams)}</strong><span className="muted">Daily streams</span></div>
         <div className="stat"><strong>{currentUser.birthDate || '—'}</strong><span className="muted">Birth date</span></div>
+      </section>
+
+      <section className="card" style={{ marginTop: 18 }}>
+        <div className="section-title" style={{ marginTop: 0 }}>
+          <h2>Following users</h2>
+          <Link className="btn-ghost-small" href="/users">Browse users</Link>
+        </div>
+        {(currentUser.followedUserIds ?? []).length ? (
+          <div className="grid cols-3">
+            {(currentUser.followedUserIds ?? []).map((id) => {
+              const user = users.find((item) => item.id === id);
+              if (!user) return null;
+
+              return (
+                <Link key={user.id} className="card compact-user-link" href={`/users/${user.id}`}>
+                  <img src={user.avatarUrl} alt={user.displayName} />
+                  <div>
+                    <strong>{user.displayName}</strong>
+                    <p className="muted">@{user.username}</p>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="muted">You are not following any users yet.</p>
+        )}
       </section>
 
         {currentUser.role !== 'artist' && !profileImageAllowed ? (

@@ -3985,3 +3985,66 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
       box-sizing: border-box !important;
     }
   }
+.user-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 280px;
+}
+
+.user-card-header,
+.compact-user-link {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.user-card-header img,
+.compact-user-link img {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.user-card-header h3,
+.compact-user-link strong {
+  margin: 0;
+}
+
+.mini-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.mini-stats-grid > div {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.mini-stats-grid strong {
+  display: block;
+  font-size: 1.05rem;
+}
+
+.mini-stats-grid span {
+  display: block;
+  font-size: 0.78rem;
+  margin-top: 2px;
+}
+
+.compact-user-link {
+  text-decoration: none;
+  color: inherit;
+  min-height: 98px;
+}
+
+.compact-user-link:hover {
+  transform: translateY(-1px);
+  border-color: rgba(124, 58, 237, 0.45);
+}

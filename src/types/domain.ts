@@ -21,7 +21,9 @@ export interface User {
   followers: number;
   following: number;
   followedArtistIds?: string[];
+  followedUserIds?: string[];
   dailyStreams: number;
+  dailyStreamsDate?: string;
   verifiedArtist?: boolean;
   artistId?: string;
   preferences: UserPreferences;

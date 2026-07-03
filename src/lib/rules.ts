@@ -61,6 +61,7 @@ const navLabels: Record<UserPreferences['language'], Record<string, string>> = {
     '/library': 'Albums and Singles',
     '/early-access': 'Early Access',
     '/playlists': 'Playlists',
+    '/users': 'Users',
     '/notifications': 'Notifications',
     '/support': 'Support Chat',
     '/profile': 'User Profile',
@@ -73,6 +74,7 @@ const navLabels: Record<UserPreferences['language'], Record<string, string>> = {
     '/library': 'آلبوم‌ها و تک‌آهنگ‌ها',
     '/early-access': 'دسترسی زودهنگام',
     '/playlists': 'پلی‌لیست‌ها',
+    '/users': 'کاربران',
     '/notifications': 'اعلان‌ها',
     '/support': 'چت پشتیبانی',
     '/profile': 'پروفایل کاربر',
@@ -89,6 +91,7 @@ export const navItemsForRole = (role: UserRole, language: UserPreferences['langu
     { href: '/library', label: label['/library'] },
     { href: '/early-access', label: label['/early-access'] },
     { href: '/playlists', label: label['/playlists'] },
+    { href: '/users', label: label['/users'] },
     { href: '/notifications', label: label['/notifications'] },
     { href: '/profile', label: label['/profile'] },
     { href: '/settings', label: label['/settings'] }

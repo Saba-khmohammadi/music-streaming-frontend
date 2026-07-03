@@ -48,6 +48,9 @@ export default function HomePage() {
 
   if (!currentUser) return <AppShell><div /></AppShell>;
 
+  const today = new Date().toISOString().slice(0, 10);
+  const displayedDailyStreams = currentUser.dailyStreamsDate && currentUser.dailyStreamsDate !== today ? 0 : currentUser.dailyStreams;
+
   const userPlaylists = playlists.filter((playlist) => playlist.ownerId === currentUser.id || currentUser.role === 'admin').slice(0, 3);
   const latestAlbums = [...publicAlbums].sort((a, b) => new Date(b.releaseDate).getTime() - new Date(a.releaseDate).getTime()).slice(0, 4);
   const popularTracks = [...publicTracks].sort((a, b) => b.listeners - a.listeners).slice(0, 5);
@@ -61,7 +64,7 @@ export default function HomePage() {
       />
 
       <section className="premium-stats-grid">
-        <div className="premium-stat-card"><strong>{formatNumber(currentUser.dailyStreams)}</strong><span className="muted">Streams today</span></div>
+        <div className="premium-stat-card"><strong>{formatNumber(displayedDailyStreams)}</strong><span className="muted">Streams today</span></div>
         <div className="premium-stat-card"><strong>{formatNumber(currentUser.followers)}</strong><span className="muted">Followers</span></div>
         <div className="premium-stat-card"><strong>{formatNumber(currentUser.following)}</strong><span className="muted">Following</span></div>
         <div className="premium-stat-card"><strong>{currentUser.role}</strong><span className="muted">Current role</span></div>

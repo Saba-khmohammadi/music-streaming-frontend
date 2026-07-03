@@ -19,6 +19,8 @@ export const users: User[] = [
     avatarUrl: defaultAvatar,
     followers: 12,
     following: 24,
+    followedUserIds: ['u-silver', 'u-gold', 'u-artist'],
+    followedArtistIds: ['artist-1'],
     dailyStreams: 18,
     preferences: { notificationLimit: 20, systemSound: 'soft', language: 'en', privacyAccepted: true }
   },
@@ -35,6 +37,8 @@ export const users: User[] = [
     avatarUrl: svg('SILVER', '#64748b', '#22d3ee'),
     followers: 41,
     following: 30,
+    followedUserIds: ['u-listener', 'u-artist'],
+    followedArtistIds: ['artist-1'],
     dailyStreams: 90,
     preferences: { notificationLimit: 30, systemSound: 'classic', language: 'en', privacyAccepted: true }
   },
@@ -51,6 +55,8 @@ export const users: User[] = [
     avatarUrl: svg('GOLD', '#f59e0b', '#7c2d12'),
     followers: 86,
     following: 55,
+    followedUserIds: ['u-silver', 'u-artist'],
+    followedArtistIds: ['artist-1'],
     dailyStreams: 140,
     preferences: { notificationLimit: 50, systemSound: 'soft', language: 'en', privacyAccepted: true }
   },
@@ -65,6 +71,7 @@ export const users: User[] = [
     avatarUrl: svg('ARTIST', '#7c3aed', '#db2777'),
     followers: 1200,
     following: 18,
+    followedUserIds: ['u-listener'],
     dailyStreams: 0,
     verifiedArtist: true,
     artistId: 'artist-1',

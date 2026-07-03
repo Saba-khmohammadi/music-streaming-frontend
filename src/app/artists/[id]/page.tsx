@@ -13,7 +13,7 @@ import { formatNumber } from '@/lib/format';
 import type { Album, Track } from '@/types/domain';
 
 export default function ArtistProfilePage({ params }: { params: { id: string } }) {
-  const { currentUser, updateCurrentUser, artists, refreshUsers, isReady } = useAuth();
+  const { currentUser, updateCurrentUser, artists, users, refreshUsers, isReady } = useAuth();
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -39,6 +39,7 @@ export default function ArtistProfilePage({ params }: { params: { id: string } }
   const followedArtistIds = currentUser?.followedArtistIds ?? [];
   const followed = followedArtistIds.includes(artist.id);
   const isOwnArtistProfile = currentUser?.artistId === artist.id;
+  const linkedArtistUser = users.find((user) => user.artistId === artist.id);
   const showAnalytics = currentUser
   ? canSeeAnalytics(
       currentUser.role,
@@ -60,6 +61,11 @@ export default function ArtistProfilePage({ params }: { params: { id: string } }
     setCollection('artists', nextArtists);
     updateCurrentUser({
       followedArtistIds: nextFollowedArtistIds,
+      followedUserIds: linkedArtistUser
+        ? followed
+          ? (currentUser.followedUserIds ?? []).filter((id) => id !== linkedArtistUser.id)
+          : Array.from(new Set([...(currentUser.followedUserIds ?? []), linkedArtistUser.id]))
+        : currentUser.followedUserIds,
       following: Math.max(0, currentUser.following + (followed ? -1 : 1))
     });
     refreshUsers();

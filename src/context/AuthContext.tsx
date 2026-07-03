@@ -34,6 +34,7 @@ interface AuthContextValue {
   updatePreferences: (changes: Partial<UserPreferences>) => void;
   changeSubscription: (tier: SubscriptionTier) => void;
   deleteCurrentAccount: () => void;
+  toggleFollowUser: (targetUserId: string) => void;
   refreshUsers: () => void;
 }
 
@@ -232,6 +233,59 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [updateCurrentUser]
   );
 
+  const toggleFollowUser = useCallback(
+    (targetUserId: string) => {
+      if (!currentUserId || currentUserId === targetUserId) return;
+
+      const activeUser = users.find((item) => item.id === currentUserId);
+      const targetUser = users.find((item) => item.id === targetUserId);
+      if (!activeUser || !targetUser) return;
+
+      const followedUserIds = activeUser.followedUserIds ?? [];
+      const isFollowingUser = followedUserIds.includes(targetUserId);
+      const nextFollowedUserIds = isFollowingUser
+        ? followedUserIds.filter((id) => id !== targetUserId)
+        : [...followedUserIds, targetUserId];
+
+      const nextUsers = users.map((item) => {
+        if (item.id === currentUserId) {
+          return {
+            ...item,
+            followedUserIds: nextFollowedUserIds,
+            followedArtistIds:
+              targetUser.artistId
+                ? isFollowingUser
+                  ? (item.followedArtistIds ?? []).filter((id) => id !== targetUser.artistId)
+                  : Array.from(new Set([...(item.followedArtistIds ?? []), targetUser.artistId]))
+                : item.followedArtistIds,
+            following: Math.max(0, item.following + (isFollowingUser ? -1 : 1))
+          };
+        }
+
+        if (item.id === targetUserId) {
+          return {
+            ...item,
+            followers: Math.max(0, item.followers + (isFollowingUser ? -1 : 1))
+          };
+        }
+
+        return item;
+      });
+
+      persistUsers(nextUsers);
+
+      if (targetUser.artistId) {
+        const nextArtists = artists.map((artist) =>
+          artist.id === targetUser.artistId
+            ? { ...artist, followers: Math.max(0, artist.followers + (isFollowingUser ? -1 : 1)) }
+            : artist
+        );
+        persistArtists(nextArtists);
+      }
+    },
+    [artists, currentUserId, persistArtists, persistUsers, users]
+  );
+
   const deleteCurrentAccount = useCallback(() => {
     if (!currentUserId) return;
     persistUsers(users.filter((item) => item.id !== currentUserId));
@@ -267,9 +321,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       updatePreferences,
       changeSubscription,
       deleteCurrentAccount,
+      toggleFollowUser,
       refreshUsers
     }),
-    [artists, changeSubscription, currentUser, deleteCurrentAccount, isReady, login, logout, refreshUsers, registerArtist, registerListener, updateCurrentUser, updatePreferences, users]
+    [artists, changeSubscription, currentUser, deleteCurrentAccount, isReady, login, logout, refreshUsers, registerArtist, registerListener, toggleFollowUser, updateCurrentUser, updatePreferences, users]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

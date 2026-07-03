@@ -8,8 +8,9 @@ import { useAuth } from '@/context/AuthContext';
 import { calculateArtistReward, canUseAdminPricing, canUseSupportDashboard, displayRoleLabel } from '@/lib/rules';
 import { formatCurrency, formatDate, formatNumber } from '@/lib/format';
 import { getArtistUniqueStreamerCount, trackStreamCount } from '@/lib/artistStats';
+import { getMediaUrl } from '@/lib/mediaStorage';
 import { getCollection, newId, setCollection } from '@/lib/storage';
-import type { AppNotification, Artist, AuditRow, SubscriptionPricing, Ticket, Track, UserPreferences } from '@/types/domain';
+import type { AppNotification, Artist, ArtistSampleWork, AuditRow, SubscriptionPricing, Ticket, Track, UserPreferences } from '@/types/domain';
 
 type DashboardSection = 'verification' | 'tickets' | 'audit' | 'pricing';
 type Language = UserPreferences['language'];
@@ -76,7 +77,8 @@ const dashboardText = {
       pending: 'در انتظار تایید',
       noSamples: 'نمونه کاری ثبت نشده است.',
       biography: 'بیوگرافی',
-      playSample: 'پخش/بررسی نمونه',
+      playSample: 'دانلود نمونه',
+      downloadUnavailable: 'فایل قابل دانلود برای این نمونه ذخیره نشده است.',
       rejectionReason: 'دلیل رد درخواست',
       rejectionPlaceholder: 'در صورت رد درخواست، دلیل را اینجا بنویسید.',
       approve: 'تایید',
@@ -176,7 +178,8 @@ const dashboardText = {
       pending: 'Pending approval',
       noSamples: 'No sample works have been submitted.',
       biography: 'Biography',
-      playSample: 'Play/review sample',
+      playSample: 'Download sample',
+      downloadUnavailable: 'No downloadable file is stored for this sample.',
       rejectionReason: 'Rejection reason',
       rejectionPlaceholder: 'If rejecting the request, write the reason here.',
       approve: 'Approve',
@@ -431,6 +434,24 @@ export default function DashboardPage() {
     persistTickets(tickets.map((ticket) => ticket.id === ticketId ? { ...ticket, status: 'closed' } : ticket));
   };
 
+  const downloadArtistSample = async (sample: ArtistSampleWork) => {
+    if (!sample.fileUrl) return;
+
+    const url = await getMediaUrl(sample.fileUrl);
+    if (!url) return;
+
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = sample.name || 'artist-sample.mp3';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    if (url.startsWith('blob:')) {
+      URL.revokeObjectURL(url);
+    }
+  };
+
   const markAuditRowPaid = (row: AuditRow) => {
     if (!isAdmin || row.status === 'paid') return;
 
@@ -534,17 +555,25 @@ export default function DashboardPage() {
                   </div>
                 
                   <div className="sample-list" style={{ display: 'grid', gap: '10px' }}>
-                    {selectedArtist.sampleWorks.length ? selectedArtist.sampleWorks.map((sample) => (
-                      <div className="sample-item" key={sample}>
-                        <span style={{ fontSize: '14px', fontWeight: 500 }}>
-                          <i className="fas fa-music" style={{ marginRight: '8px', opacity: 0.5 }}></i>
-                          {sample}
-                        </span>
-                        <button className="btn-view-action" type="button" title={t.verification.playSample}>
-                          <i className="fas fa-play" style={{ fontSize: '11px', marginLeft: '2px' }}></i>
-                        </button>
-                      </div>
-                    )) : <p className="muted">{t.verification.noSamples}</p>}
+                    {(selectedArtist.sampleWorkFiles?.length ? selectedArtist.sampleWorkFiles : selectedArtist.sampleWorks.map((name) => ({ name }))).length ? (
+                      (selectedArtist.sampleWorkFiles?.length ? selectedArtist.sampleWorkFiles : selectedArtist.sampleWorks.map((name) => ({ name }))).map((sample) => (
+                        <div className="sample-item" key={`${sample.name}-${sample.fileUrl ?? 'name-only'}`}>
+                          <span style={{ fontSize: '14px', fontWeight: 500 }}>
+                            <i className="fas fa-music" style={{ marginRight: '8px', opacity: 0.5 }}></i>
+                            {sample.name}
+                          </span>
+                          <button
+                            className="btn-view-action"
+                            type="button"
+                            title={sample.fileUrl ? t.verification.playSample : t.verification.downloadUnavailable}
+                            disabled={!sample.fileUrl}
+                            onClick={() => downloadArtistSample(sample)}
+                          >
+                            <i className="fas fa-download" style={{ fontSize: '11px', marginLeft: '2px' }}></i>
+                          </button>
+                        </div>
+                      ))
+                    ) : <p className="muted">{t.verification.noSamples}</p>}
                   </div>
                 
                   <div className="form-row" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>

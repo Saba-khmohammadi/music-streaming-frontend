@@ -36,6 +36,13 @@ export interface UserPreferences {
   privacyAccepted: boolean;
 }
 
+export interface ArtistSampleWork {
+  name: string;
+  fileUrl?: string;
+  mimeType?: string;
+  size?: number;
+}
+
 export interface Artist {
   id: string;
   name: string;
@@ -48,6 +55,7 @@ export interface Artist {
   monthlyListeners: number;
   monthlyStreams: number;
   sampleWorks: string[];
+  sampleWorkFiles?: ArtistSampleWork[];
   rejectionReason?: string;
 }
 

@@ -4,8 +4,9 @@ import { FormEvent, Suspense, useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/context/AuthContext';
+import { saveMediaFile } from '@/lib/mediaStorage';
 import { getCollection } from '@/lib/storage';
-import type { Artist } from '@/types/domain';
+import type { Artist, ArtistSampleWork } from '@/types/domain';
 
 const getErrorMessage = (error: unknown) =>
   error instanceof Error ? error.message : 'Something went wrong. Please try again.';
@@ -68,14 +69,14 @@ function LoginContent() {
     }
   };
 
-  const handleArtist = (event: FormEvent<HTMLFormElement>) => {
+  const handleArtist = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError('');
     const form = new FormData(event.currentTarget);
-    const sampleWorks = form
+    const sampleFiles = form
       .getAll('sampleFiles')
-      .filter((item): item is File => item instanceof File && Boolean(item.name))
-      .map((file) => file.name);
+      .filter((item): item is File => item instanceof File && Boolean(item.name));
+    const sampleWorks = sampleFiles.map((file) => file.name);
     const biography = String(form.get('biography')).trim();
 
     if (!sampleWorks.length) {
@@ -89,12 +90,22 @@ function LoginContent() {
     }
 
     try {
+      const sampleWorkFiles: ArtistSampleWork[] = await Promise.all(
+        sampleFiles.map(async (file) => ({
+          name: file.name,
+          fileUrl: await saveMediaFile(file, 'audio'),
+          mimeType: file.type,
+          size: file.size
+        }))
+      );
+
       registerArtist({
         email: String(form.get('email')),
         password: String(form.get('password')),
         artistName: String(form.get('artistName')),
         biography,
-        sampleWorks
+        sampleWorks,
+        sampleWorkFiles
       });
       router.push('/home');
     } catch (error) {
@@ -231,7 +242,7 @@ function LoginContent() {
               <div className="form-row">
                 <label className="label">Sample MP3 file</label>
                 <input className="input" name="sampleFiles" type="file" accept=".mp3,audio/mpeg" multiple />
-                <small className="muted">Choose one or more MP3 samples from your computer. The mock frontend stores the selected file names.</small>
+                <small className="muted">Choose one or more MP3 samples from your computer. The mock frontend stores the selected MP3 files locally so support can download them for review.</small>
               </div>
               <div className="form-row"><label className="label">Biography</label><textarea className="textarea" name="biography" placeholder="Write a short artist biography that will be shown on your artist profile" required /></div>
               <button className="btn primary block">Submit artist account request</button>
@@ -258,7 +269,7 @@ function LoginContent() {
             <div>
               <h4 style={{ margin: '0 0 4px 0', color: 'inherit', fontSize: '15px', fontWeight: 'bold' }}>1. Information we collect</h4>
               <p className="page-description" style={{ fontSize: '13px' }}>
-                We may store the details you add to the app, including your name, email address, password, birth date, gender, selected role, followed artists, playlists, library items, notifications, and artist sample file names and biography.
+                We may store the details you add to the app, including your name, email address, password, birth date, gender, selected role, followed artists, playlists, library items, notifications, and artist sample files, sample file names, and biography.
               </p>
             </div>
 

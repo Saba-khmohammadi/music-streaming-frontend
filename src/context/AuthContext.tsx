@@ -19,6 +19,7 @@ import {
 import { syncArtistsMonthlyStats } from "@/lib/artistStats";
 import type {
   Artist,
+  ArtistSampleWork,
   SubscriptionTier,
   Track,
   User,
@@ -40,6 +41,7 @@ interface RegisterArtistPayload {
   artistName: string;
   biography: string;
   sampleWorks: string[];
+  sampleWorkFiles?: ArtistSampleWork[];
 }
 
 interface AuthContextValue {
@@ -285,6 +287,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         monthlyListeners: 0,
         monthlyStreams: 0,
         sampleWorks: payload.sampleWorks,
+        sampleWorkFiles: payload.sampleWorkFiles ?? payload.sampleWorks.map((name) => ({ name })),
       };
       const user: User = {
         id: newId("user"),

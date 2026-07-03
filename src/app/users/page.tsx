@@ -1,22 +1,30 @@
-'use client';
+"use client";
 
-import Link from 'next/link';
-import { useMemo, useState } from 'react';
-import AppShell from '@/components/AppShell';
-import PageHeader from '@/components/PageHeader';
-import { useAuth } from '@/context/AuthContext';
-import { formatNumber } from '@/lib/format';
-import { displayRoleLabel } from '@/lib/rules';
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import AppShell from "@/components/AppShell";
+import PageHeader from "@/components/PageHeader";
+import { useAuth } from "@/context/AuthContext";
+import { formatNumber } from "@/lib/format";
+import { displayRoleLabel } from "@/lib/rules";
+
+const getTodayKey = () => {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
 
 export default function UsersPage() {
   const { currentUser, users, toggleFollowUser } = useAuth();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState("");
 
   const visibleUsers = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
 
     return users
-      .filter((user) => user.role === 'listener' || user.role === 'artist')
+      .filter((user) => user.role === "listener" || user.role === "artist")
       .filter((user) => {
         if (!normalizedQuery) return true;
         return (
@@ -28,15 +36,26 @@ export default function UsersPage() {
       .sort((a, b) => {
         if (a.id === currentUser?.id) return -1;
         if (b.id === currentUser?.id) return 1;
-        return b.followers - a.followers;
+        const aFollowers = users.filter((item) =>
+          (item.followedUserIds ?? []).includes(a.id),
+        ).length;
+        const bFollowers = users.filter((item) =>
+          (item.followedUserIds ?? []).includes(b.id),
+        ).length;
+        return bFollowers - aFollowers;
       });
   }, [currentUser?.id, query, users]);
 
-  if (!currentUser) return <AppShell><div /></AppShell>;
+  if (!currentUser)
+    return (
+      <AppShell>
+        <div />
+      </AppShell>
+    );
 
   const followedUserIds = currentUser.followedUserIds ?? [];
   const language = currentUser.preferences.language;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTodayKey();
 
   return (
     <AppShell>
@@ -64,7 +83,16 @@ export default function UsersPage() {
         {visibleUsers.map((user) => {
           const isSelf = user.id === currentUser.id;
           const isFollowing = followedUserIds.includes(user.id);
-          const displayedDailyStreams = user.dailyStreamsDate && user.dailyStreamsDate !== today ? 0 : user.dailyStreams;
+          const displayedDailyStreams =
+            user.dailyStreamsDate && user.dailyStreamsDate !== today
+              ? 0
+              : user.dailyStreams;
+          const followersCount = users.filter((item) =>
+            (item.followedUserIds ?? []).includes(user.id),
+          ).length;
+          const followingCount = (user.followedUserIds ?? []).filter((id) =>
+            users.some((item) => item.id === id),
+          ).length;
 
           return (
             <article key={user.id} className="card user-card">
@@ -76,26 +104,59 @@ export default function UsersPage() {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-                <span className="badge">{displayRoleLabel(user.role, language)}</span>
-                {user.verifiedArtist ? <span className="badge success">Verified artist</span> : null}
+              <div
+                style={{
+                  display: "flex",
+                  gap: 8,
+                  flexWrap: "wrap",
+                  marginTop: 12,
+                }}
+              >
+                <span className="badge">
+                  {displayRoleLabel(user.role, language)}
+                </span>
+                {user.verifiedArtist ? (
+                  <span className="badge success">Verified artist</span>
+                ) : null}
                 {isSelf ? <span className="badge warning">You</span> : null}
               </div>
 
               <div className="mini-stats-grid">
-                <div><strong>{formatNumber(user.followers)}</strong><span className="muted">Followers</span></div>
-                <div><strong>{formatNumber(user.following)}</strong><span className="muted">Following</span></div>
-                <div><strong>{formatNumber(displayedDailyStreams)}</strong><span className="muted">Daily streams</span></div>
+                <div>
+                  <strong>{formatNumber(followersCount)}</strong>
+                  <span className="muted">Followers</span>
+                </div>
+                <div>
+                  <strong>{formatNumber(followingCount)}</strong>
+                  <span className="muted">Following</span>
+                </div>
+                <div>
+                  <strong>{formatNumber(displayedDailyStreams)}</strong>
+                  <span className="muted">Daily streams</span>
+                </div>
               </div>
 
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
-                <Link className="btn ghost" href={`/users/${user.id}`}>View profile</Link>
+              <div
+                style={{
+                  display: "flex",
+                  gap: 10,
+                  flexWrap: "wrap",
+                  marginTop: 14,
+                }}
+              >
+                <Link className="btn ghost" href={`/users/${user.id}`}>
+                  View profile
+                </Link>
                 <button
-                  className={isFollowing ? 'btn ghost' : 'btn primary'}
+                  className={isFollowing ? "btn ghost" : "btn primary"}
                   disabled={isSelf}
                   onClick={() => toggleFollowUser(user.id)}
                 >
-                  {isSelf ? 'Your account' : isFollowing ? 'Unfollow' : 'Follow'}
+                  {isSelf
+                    ? "Your account"
+                    : isFollowing
+                      ? "Unfollow"
+                      : "Follow"}
                 </button>
               </div>
             </article>

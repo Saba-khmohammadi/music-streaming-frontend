@@ -1,9 +1,27 @@
-'use client';
+"use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { defaultAvatar } from '@/data/mockData';
-import { getCollection, getCurrentUserId, newId, setCollection, setCurrentUserId } from '@/lib/storage';
-import type { Artist, SubscriptionTier, User, UserPreferences } from '@/types/domain';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { defaultAvatar } from "@/data/mockData";
+import {
+  getCollection,
+  getCurrentUserId,
+  newId,
+  setCollection,
+  setCurrentUserId,
+} from "@/lib/storage";
+import type {
+  Artist,
+  SubscriptionTier,
+  User,
+  UserPreferences,
+} from "@/types/domain";
 
 interface RegisterListenerPayload {
   displayName: string;
@@ -40,24 +58,34 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-const shouldUseEnglishDefault = (user: User) => user.role === 'artist' || user.role === 'support' || user.role === 'admin';
+const shouldUseEnglishDefault = (user: User) =>
+  user.role === "artist" || user.role === "support" || user.role === "admin";
 
 const normalizeUsers = (nextUsers: User[], nextArtists: Artist[]) => {
   let changed = false;
   const normalized = nextUsers.map((user) => {
     let normalizedUser = user;
 
-    if (shouldUseEnglishDefault(normalizedUser) && normalizedUser.preferences.language !== 'en') {
+    if (
+      shouldUseEnglishDefault(normalizedUser) &&
+      normalizedUser.preferences.language !== "en"
+    ) {
       changed = true;
-      normalizedUser = { ...normalizedUser, preferences: { ...normalizedUser.preferences, language: 'en' as const } };
+      normalizedUser = {
+        ...normalizedUser,
+        preferences: { ...normalizedUser.preferences, language: "en" as const },
+      };
     }
 
-    if (normalizedUser.role === 'artist' && normalizedUser.artistId) {
-      const linkedArtist = nextArtists.find((artist) => artist.id === normalizedUser.artistId);
+    if (normalizedUser.role === "artist" && normalizedUser.artistId) {
+      const linkedArtist = nextArtists.find(
+        (artist) => artist.id === normalizedUser.artistId,
+      );
       if (linkedArtist) {
         const nextFollowers = linkedArtist.followers;
         const nextVerifiedArtist = linkedArtist.verified;
-        const nextAvatarUrl = normalizedUser.avatarUrl || linkedArtist.avatarUrl;
+        const nextAvatarUrl =
+          normalizedUser.avatarUrl || linkedArtist.avatarUrl;
 
         if (
           normalizedUser.followers !== nextFollowers ||
@@ -69,7 +97,7 @@ const normalizeUsers = (nextUsers: User[], nextArtists: Artist[]) => {
             ...normalizedUser,
             followers: nextFollowers,
             verifiedArtist: nextVerifiedArtist,
-            avatarUrl: nextAvatarUrl
+            avatarUrl: nextAvatarUrl,
           };
         }
       }
@@ -78,7 +106,7 @@ const normalizeUsers = (nextUsers: User[], nextArtists: Artist[]) => {
     return normalizedUser;
   });
 
-  if (changed) setCollection('users', normalized);
+  if (changed) setCollection("users", normalized);
   return normalized;
 };
 
@@ -89,8 +117,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isReady, setReady] = useState(false);
 
   const refreshUsers = useCallback(() => {
-    const nextArtists = getCollection('artists');
-    const nextUsers = normalizeUsers(getCollection('users'), nextArtists);
+    const nextArtists = getCollection("artists");
+    const nextUsers = normalizeUsers(getCollection("users"), nextArtists);
     setArtists(nextArtists);
     setUsers(nextUsers);
   }, []);
@@ -101,35 +129,67 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setReady(true);
   }, [refreshUsers]);
 
+  useEffect(() => {
+    const handleStorageUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<{ key?: string }>).detail;
+      if (
+        !detail?.key ||
+        detail.key === "users" ||
+        detail.key === "artists" ||
+        detail.key === "reset"
+      ) {
+        refreshUsers();
+      }
+    };
+
+    window.addEventListener("storage-update", handleStorageUpdate);
+    return () =>
+      window.removeEventListener("storage-update", handleStorageUpdate);
+  }, [refreshUsers]);
+
   const persistUsers = useCallback((nextUsers: User[]) => {
     setUsers(nextUsers);
-    setCollection('users', nextUsers);
+    setCollection("users", nextUsers);
   }, []);
 
   const persistArtists = useCallback((nextArtists: Artist[]) => {
     setArtists(nextArtists);
-    setCollection('artists', nextArtists);
+    setCollection("artists", nextArtists);
   }, []);
 
   useEffect(() => {
     const activeUser = users.find((item) => item.id === currentUserId);
-    if (!activeUser || typeof document === 'undefined') return;
+    if (!activeUser || typeof document === "undefined") return;
     document.documentElement.lang = activeUser.preferences.language;
-    document.documentElement.dir = activeUser.preferences.language === 'fa' ? 'rtl' : 'ltr';
+    document.documentElement.dir =
+      activeUser.preferences.language === "fa" ? "rtl" : "ltr";
   }, [currentUserId, users]);
 
   const login = useCallback(
     (email: string, password: string) => {
-      const user = users.find((item) => item.email.toLowerCase() === email.toLowerCase() && item.password === password);
+      const user = users.find(
+        (item) =>
+          item.email.toLowerCase() === email.toLowerCase() &&
+          item.password === password,
+      );
       if (!user) return false;
-      if (shouldUseEnglishDefault(user) && user.preferences.language !== 'en') {
-        persistUsers(users.map((item) => item.id === user.id ? { ...item, preferences: { ...item.preferences, language: 'en' as const } } : item));
+      if (shouldUseEnglishDefault(user) && user.preferences.language !== "en") {
+        persistUsers(
+          users.map((item) =>
+            item.id === user.id
+              ? {
+                  ...item,
+                  preferences: { ...item.preferences, language: "en" as const },
+                }
+              : item,
+          ),
+        );
       }
       setCurrent(user.id);
       setCurrentUserId(user.id);
       return true;
     },
-    [persistUsers, users]
+    [persistUsers, users],
   );
 
   const logout = useCallback(() => {
@@ -140,13 +200,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const registerListener = useCallback(
     (payload: RegisterListenerPayload) => {
       const user: User = {
-        id: newId('user'),
+        id: newId("user"),
         username: `user_${Math.floor(Math.random() * 9000 + 1000)}`,
         displayName: payload.displayName,
         email: payload.email,
         password: payload.password,
-        role: 'listener',
-        subscription: 'base',
+        role: "listener",
+        subscription: "base",
         birthDate: payload.birthDate,
         gender: payload.gender,
         avatarUrl: defaultAvatar,
@@ -155,49 +215,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         dailyStreams: 0,
         preferences: {
           notificationLimit: 20,
-          systemSound: 'soft',
-          language: 'en',
-          privacyAccepted: payload.privacyAccepted
-        }
+          systemSound: "soft",
+          language: "en",
+          privacyAccepted: payload.privacyAccepted,
+        },
       };
       persistUsers([...users, user]);
       setCurrent(user.id);
       setCurrentUserId(user.id);
       return user;
     },
-    [persistUsers, users]
+    [persistUsers, users],
   );
 
   const registerArtist = useCallback(
     (payload: RegisterArtistPayload) => {
       const artist: Artist = {
-        id: newId('artist'),
+        id: newId("artist"),
         name: payload.artistName,
         email: payload.email,
-        bio: 'Artist account request is pending approval.',
+        bio: "Artist account request is pending approval.",
         verified: false,
-        status: 'pending',
+        status: "pending",
         avatarUrl: defaultAvatar,
         followers: 0,
         monthlyListeners: 0,
         monthlyStreams: 0,
-        sampleWorks: payload.sampleWorks
+        sampleWorks: payload.sampleWorks,
       };
       const user: User = {
-        id: newId('user'),
-        username: payload.artistName.replace(/\s+/g, '_').toLowerCase(),
+        id: newId("user"),
+        username: payload.artistName.replace(/\s+/g, "_").toLowerCase(),
         displayName: payload.artistName,
         email: payload.email,
         password: payload.password,
-        role: 'artist',
-        subscription: 'base',
+        role: "artist",
+        subscription: "base",
         avatarUrl: defaultAvatar,
         followers: 0,
         following: 0,
         dailyStreams: 0,
         verifiedArtist: false,
         artistId: artist.id,
-        preferences: { notificationLimit: 20, systemSound: 'soft', language: 'en', privacyAccepted: true }
+        preferences: {
+          notificationLimit: 20,
+          systemSound: "soft",
+          language: "en",
+          privacyAccepted: true,
+        },
       };
       persistArtists([...artists, artist]);
       persistUsers([...users, user]);
@@ -205,32 +270,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setCurrentUserId(user.id);
       return artist;
     },
-    [artists, persistArtists, persistUsers, users]
+    [artists, persistArtists, persistUsers, users],
   );
 
   const updateCurrentUser = useCallback(
     (changes: Partial<User>) => {
       if (!currentUserId) return;
-      const nextUsers = users.map((item) => (item.id === currentUserId ? { ...item, ...changes } : item));
+      const nextUsers = users.map((item) =>
+        item.id === currentUserId ? { ...item, ...changes } : item,
+      );
       persistUsers(nextUsers);
     },
-    [currentUserId, persistUsers, users]
+    [currentUserId, persistUsers, users],
   );
 
   const updatePreferences = useCallback(
     (changes: Partial<UserPreferences>) => {
       if (!currentUserId) return;
       const nextUsers = users.map((item) =>
-        item.id === currentUserId ? { ...item, preferences: { ...item.preferences, ...changes } } : item
+        item.id === currentUserId
+          ? { ...item, preferences: { ...item.preferences, ...changes } }
+          : item,
       );
       persistUsers(nextUsers);
     },
-    [currentUserId, persistUsers, users]
+    [currentUserId, persistUsers, users],
   );
 
   const changeSubscription = useCallback(
     (tier: SubscriptionTier) => updateCurrentUser({ subscription: tier }),
-    [updateCurrentUser]
+    [updateCurrentUser],
   );
 
   const toggleFollowUser = useCallback(
@@ -252,20 +321,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return {
             ...item,
             followedUserIds: nextFollowedUserIds,
-            followedArtistIds:
-              targetUser.artistId
-                ? isFollowingUser
-                  ? (item.followedArtistIds ?? []).filter((id) => id !== targetUser.artistId)
-                  : Array.from(new Set([...(item.followedArtistIds ?? []), targetUser.artistId]))
-                : item.followedArtistIds,
-            following: Math.max(0, item.following + (isFollowingUser ? -1 : 1))
+            followedArtistIds: targetUser.artistId
+              ? isFollowingUser
+                ? (item.followedArtistIds ?? []).filter(
+                    (id) => id !== targetUser.artistId,
+                  )
+                : Array.from(
+                    new Set([
+                      ...(item.followedArtistIds ?? []),
+                      targetUser.artistId,
+                    ]),
+                  )
+              : item.followedArtistIds,
+            following: Math.max(0, item.following + (isFollowingUser ? -1 : 1)),
           };
         }
 
         if (item.id === targetUserId) {
           return {
             ...item,
-            followers: Math.max(0, item.followers + (isFollowingUser ? -1 : 1))
+            followers: Math.max(0, item.followers + (isFollowingUser ? -1 : 1)),
           };
         }
 
@@ -277,13 +352,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (targetUser.artistId) {
         const nextArtists = artists.map((artist) =>
           artist.id === targetUser.artistId
-            ? { ...artist, followers: Math.max(0, artist.followers + (isFollowingUser ? -1 : 1)) }
-            : artist
+            ? {
+                ...artist,
+                followers: Math.max(
+                  0,
+                  artist.followers + (isFollowingUser ? -1 : 1),
+                ),
+              }
+            : artist,
         );
         persistArtists(nextArtists);
       }
     },
-    [artists, currentUserId, persistArtists, persistUsers, users]
+    [artists, currentUserId, persistArtists, persistUsers, users],
   );
 
   const deleteCurrentAccount = useCallback(() => {
@@ -294,16 +375,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const currentUser = useMemo(() => {
     const activeUser = users.find((item) => item.id === currentUserId) ?? null;
-    if (!activeUser || activeUser.role !== 'artist' || !activeUser.artistId) return activeUser;
+    if (!activeUser || activeUser.role !== "artist" || !activeUser.artistId)
+      return activeUser;
 
-    const linkedArtist = artists.find((artist) => artist.id === activeUser.artistId);
+    const linkedArtist = artists.find(
+      (artist) => artist.id === activeUser.artistId,
+    );
     if (!linkedArtist) return activeUser;
 
     return {
       ...activeUser,
       followers: linkedArtist.followers,
       verifiedArtist: linkedArtist.verified,
-      avatarUrl: activeUser.avatarUrl || linkedArtist.avatarUrl
+      avatarUrl: activeUser.avatarUrl || linkedArtist.avatarUrl,
     };
   }, [artists, currentUserId, users]);
 
@@ -322,9 +406,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       changeSubscription,
       deleteCurrentAccount,
       toggleFollowUser,
-      refreshUsers
+      refreshUsers,
     }),
-    [artists, changeSubscription, currentUser, deleteCurrentAccount, isReady, login, logout, refreshUsers, registerArtist, registerListener, toggleFollowUser, updateCurrentUser, updatePreferences, users]
+    [
+      artists,
+      changeSubscription,
+      currentUser,
+      deleteCurrentAccount,
+      isReady,
+      login,
+      logout,
+      refreshUsers,
+      registerArtist,
+      registerListener,
+      toggleFollowUser,
+      updateCurrentUser,
+      updatePreferences,
+      users,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -332,6 +431,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 export function useAuth() {
   const context = useContext(AuthContext);
-  if (!context) throw new Error('useAuth must be used inside AuthProvider');
+  if (!context) throw new Error("useAuth must be used inside AuthProvider");
   return context;
 }

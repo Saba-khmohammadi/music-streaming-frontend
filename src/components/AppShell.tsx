@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { displayRoleLabel, displaySubscriptionLabel, navItemsForRole } from '@/lib/rules';
 import { getCollection } from '@/lib/storage';
+import { playSystemSound } from '@/lib/systemSound';
 import type { AppNotification } from '@/types/domain';
 import MiniPlayer from './MiniPlayer';
 import RequireAuth from './RequireAuth';
@@ -25,12 +26,50 @@ function Shell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(true);
+  const [notifications, setNotifications] = useState<AppNotification[]>(() => getCollection('notifications') as AppNotification[]);
+  const previousVisibleUnreadIds = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!currentUser) return;
+
+    const getVisibleUnreadIds = (items: AppNotification[]) =>
+      new Set(
+        items
+          .filter((item) => item.role === currentUser.role || item.role === 'all' || item.userId === currentUser.id)
+          .filter((item) => !item.isRead)
+          .map((item) => item.id),
+      );
+
+    previousVisibleUnreadIds.current = getVisibleUnreadIds(getCollection('notifications') as AppNotification[]);
+
+    const handleNotificationUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<{ key?: string }>).detail;
+      if (detail?.key && detail.key !== 'notifications' && detail.key !== 'reset') return;
+
+      const nextNotifications = getCollection('notifications') as AppNotification[];
+      const nextVisibleUnreadIds = getVisibleUnreadIds(nextNotifications);
+      const hasNewVisibleUnread = Array.from(nextVisibleUnreadIds).some(
+        (id) => !previousVisibleUnreadIds.current.has(id),
+      );
+
+      setNotifications(nextNotifications);
+      previousVisibleUnreadIds.current = nextVisibleUnreadIds;
+
+      if (hasNewVisibleUnread) {
+        void playSystemSound(currentUser.preferences.systemSound);
+      }
+    };
+
+    window.addEventListener('storage-update', handleNotificationUpdate);
+    return () => window.removeEventListener('storage-update', handleNotificationUpdate);
+  }, [currentUser?.id, currentUser?.role, currentUser?.preferences.systemSound]);
 
   if (!currentUser) return null;
-  const notifications = getCollection('notifications') as AppNotification[];
-  const unreadNotifications = notifications.some(
-    (item) => !item.isRead && (item.role === currentUser.role || item.role === 'all' || item.userId === currentUser.id)
-  );
+
+  const isVisibleNotification = (item: AppNotification) =>
+    item.role === currentUser.role || item.role === 'all' || item.userId === currentUser.id;
+
+  const unreadNotifications = notifications.some((item) => !item.isRead && isVisibleNotification(item));
   const language = currentUser.preferences.language;
   const navItems = navItemsForRole(currentUser.role, language).filter(
     (item) => item.href !== '/profile' && item.href !== '/settings'

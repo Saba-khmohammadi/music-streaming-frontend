@@ -31,6 +31,23 @@ export const getArtistMonthlyStats = (
   };
 };
 
+export const getArtistUniqueStreamerCount = (
+  artistId: string,
+  tracks: Pick<Track, 'artistId' | 'uniqueStreamerIds'>[],
+) => {
+  const uniqueStreamerIds = new Set<string>();
+
+  tracks
+    .filter((track) => track.artistId === artistId)
+    .forEach((track) => {
+      (track.uniqueStreamerIds ?? []).forEach((streamerId) => {
+        if (streamerId) uniqueStreamerIds.add(streamerId);
+      });
+    });
+
+  return uniqueStreamerIds.size;
+};
+
 export const syncArtistsMonthlyStats = <T extends Artist>(artists: T[], tracks: Track[]) =>
   artists.map((artist) => {
     const stats = getArtistMonthlyStats(artist.id, tracks);

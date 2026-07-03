@@ -228,13 +228,43 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     });
   }, [currentTrackId, queueIds, repeatMode, shuffle, volume]);
 
+  const getActivePlaybackUser = useCallback(() => {
+    const streamerId = getCurrentUserId() ?? currentUser?.id;
+    const latestUsers = getCollection("users") as User[];
+    const activeUser = streamerId
+      ? latestUsers.find((user) => user.id === streamerId) ?? currentUser
+      : currentUser;
+
+    return { activeUser, latestUsers, streamerId };
+  }, [currentUser]);
+
+  const blockPlaybackIfDailyLimitReached = useCallback((stopPlayback = true) => {
+    const { activeUser } = getActivePlaybackUser();
+
+    if (!activeUser) return false;
+
+    const currentDailyStreams = getTodayStreamCount(activeUser);
+    if (canStartDailyStream(activeUser.subscription, currentDailyStreams)) {
+      return false;
+    }
+
+    setPlaybackNotice(getDailyLimitNotice(activeUser));
+    if (audioElement) {
+      try {
+        audioElement.pause();
+      } catch {
+        // Ignore browser audio state errors.
+      }
+    }
+    if (stopPlayback) {
+      setPlaying(false);
+    }
+    return true;
+  }, [audioElement, getActivePlaybackUser]);
+
   const registerStream = useCallback(
     (trackId: string) => {
-      const streamerId = getCurrentUserId() ?? currentUser?.id;
-      const latestUsers = getCollection("users") as User[];
-      const activeUser = streamerId
-        ? latestUsers.find((user) => user.id === streamerId) ?? currentUser
-        : currentUser;
+      const { activeUser, latestUsers, streamerId } = getActivePlaybackUser();
 
       if (activeUser) {
         const currentDailyStreams = getTodayStreamCount(activeUser);
@@ -310,7 +340,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
       return true;
     },
-    [audioElement, currentUser, refreshUsers],
+    [audioElement, getActivePlaybackUser, refreshUsers],
   );
 
   const countStreamForTrack = useCallback(
@@ -359,6 +389,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     setPlaying((value) => {
       const shouldStart = !value;
 
+      if (shouldStart && currentTrackId && blockPlaybackIfDailyLimitReached(false)) {
+        return value;
+      }
+
       if (shouldStart && currentTrackId && audioElement) {
         const duration = audioElement.duration || currentTrack?.duration || 0;
         const currentTime = audioElement.currentTime || progress || 0;
@@ -383,6 +417,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     });
   }, [
     audioElement,
+    blockPlaybackIfDailyLimitReached,
     countStreamForTrack,
     currentTrack?.duration,
     currentTrackId,

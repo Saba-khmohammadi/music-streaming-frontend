@@ -234,6 +234,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     if (repeatMode === 'one') {
       registerStream(currentTrackId);
       setProgress(0);
+      if (audioElement) {
+        audioElement.currentTime = 0;
+        audioElement.play().catch(() => {});
+      }
       setPlaying(true);
       return;
     }
@@ -255,7 +259,21 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     setCurrentTrackId(nextTrackId);
     setProgress(0);
     setPlaying(true);
-  }, [currentTrackId, queueIds, registerStream, repeatMode, shuffle]);
+  }, [audioElement, currentTrackId, queueIds, registerStream, repeatMode, shuffle]);
+
+  useEffect(() => {
+    if (!audioElement) return;
+
+    const handleEnded = () => {
+      next();
+    };
+
+    audioElement.addEventListener('ended', handleEnded);
+
+    return () => {
+      audioElement.removeEventListener('ended', handleEnded);
+    };
+  }, [audioElement, next]);
 
   const previous = useCallback(() => {
     if (!queueIds.length || !currentTrackId) return;

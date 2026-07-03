@@ -1446,6 +1446,16 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
   box-shadow: 0 0 10px rgba(34, 211, 238, 0.3) !important;
 }
 
+.premium-row-btn.add-track-btn {
+  text-decoration: none !important;
+}
+
+.premium-row-btn.add-track-btn:hover {
+  color: #a78bfa !important;
+  border-color: #a78bfa !important;
+  box-shadow: 0 0 10px rgba(167, 139, 250, 0.35) !important;
+}
+
 .premium-row-btn.delete-btn:hover {
   color: #ef4444 !important;
   border-color: #ef4444 !important;

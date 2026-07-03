@@ -18,6 +18,8 @@ export default function LibraryPage() {
   const [sort, setSort] = useState<SortMode>('listeners');
   const [selectedTrack, setSelectedTrack] = useState<Track | null>(null);
   const [playlists, setPlaylists] = useState<Playlist[]>(getCollection('playlists'));
+  const [targetPlaylistId, setTargetPlaylistId] = useState<string | null>(null);
+  const [playlistMessage, setPlaylistMessage] = useState('');
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -28,6 +30,10 @@ export default function LibraryPage() {
     }, 1000);
 
     return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    setTargetPlaylistId(new URLSearchParams(window.location.search).get('playlistId'));
   }, []);
 
   const artists = getCollection('artists') as Artist[];
@@ -46,6 +52,40 @@ export default function LibraryPage() {
     [artists, publicAlbums, publicTracks, query, sort]
   );
 
+  const myPlaylists = currentUser ? playlists.filter((playlist) => playlist.ownerId === currentUser.id) : [];
+  const targetPlaylist = targetPlaylistId ? myPlaylists.find((playlist) => playlist.id === targetPlaylistId) : undefined;
+
+  const persistPlaylists = (next: Playlist[]) => {
+    setPlaylists(next);
+    setCollection('playlists', next);
+  };
+
+  const showPlaylistMessage = (message: string) => {
+    setPlaylistMessage(message);
+    window.setTimeout(() => setPlaylistMessage(''), 2500);
+  };
+
+  const addTrackToTargetPlaylist = (track: Track) => {
+    if (!targetPlaylist || !currentUser) {
+      setSelectedTrack(track);
+      return;
+    }
+
+    if (targetPlaylist.trackIds.includes(track.id)) {
+      showPlaylistMessage(`"${track.title}" is already in "${targetPlaylist.title}".`);
+      return;
+    }
+
+    const next = playlists.map((playlist) =>
+      playlist.id === targetPlaylist.id && playlist.ownerId === currentUser.id
+        ? { ...playlist, trackIds: [...playlist.trackIds, track.id], updatedAt: new Date().toISOString() }
+        : playlist
+    );
+
+    persistPlaylists(next);
+    showPlaylistMessage(`"${track.title}" added to "${targetPlaylist.title}".`);
+  };
+
   const addToPlaylist = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!selectedTrack || !currentUser) return;
@@ -56,12 +96,9 @@ export default function LibraryPage() {
         ? { ...playlist, trackIds: [...playlist.trackIds, selectedTrack.id], updatedAt: new Date().toISOString() }
         : playlist
     );
-    setPlaylists(next);
-    setCollection('playlists', next);
+    persistPlaylists(next);
     setSelectedTrack(null);
   };
-
-  const myPlaylists = currentUser ? playlists.filter((playlist) => playlist.ownerId === currentUser.id) : [];
 
   return (
     <AppShell>
@@ -69,6 +106,15 @@ export default function LibraryPage() {
         title="Albums and Singles"
         description="Search public releases by title, artist name, or genre. New uploads stay in Early Access for Gold users for the first two minutes."
       />
+
+      {targetPlaylist ? (
+        <section className="card" style={{ marginBottom: 16 }}>
+          <strong><i className="fas fa-plus"></i> Adding tracks to {targetPlaylist.title}</strong>
+          <p className="muted" style={{ marginTop: 6 }}>Use the Add button on any track to send it directly to this playlist.</p>
+          {playlistMessage ? <p className="muted" style={{ marginTop: 8 }}>{playlistMessage}</p> : null}
+        </section>
+      ) : null}
+
       <section className="card form-grid" style={{ marginBottom: 24 }}>
         <div className="form-row"><label className="label">Search</label><input className="input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Track, album, or artist name" /></div>
         <div className="form-row"><label className="label">Sort by</label><select className="select" value={sort} onChange={(event) => setSort(event.target.value as SortMode)}><option value="listeners">Listener count</option><option value="releaseDate">Release date</option></select></div>
@@ -81,7 +127,18 @@ export default function LibraryPage() {
 
       <div className="section-title"><h2>Singles and Tracks</h2></div>
       <div className="grid">
-        {visibleTracks.map((track) => <TrackCard key={track.id} track={track} queueIds={visibleTracks.map((item) => item.id)} action={<button className="btn secondary" onClick={() => setSelectedTrack(track)}>Add to playlist</button>} />)}
+        {visibleTracks.map((track) => (
+          <TrackCard
+            key={track.id}
+            track={track}
+            queueIds={visibleTracks.map((item) => item.id)}
+            action={
+              <button className="btn secondary" onClick={() => addTrackToTargetPlaylist(track)}>
+                <i className="fas fa-plus"></i> {targetPlaylist ? `Add to ${targetPlaylist.title}` : 'Add to playlist'}
+              </button>
+            }
+          />
+        ))}
       </div>
 
       {selectedTrack ? (

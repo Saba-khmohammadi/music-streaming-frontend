@@ -1,6 +1,7 @@
 'use client';
 
-import { FormEvent, useState, useEffect } from 'react';
+import { FormEvent, useState } from 'react';
+import Link from 'next/link';
 import AppShell from '@/components/AppShell';
 import EmptyState from '@/components/EmptyState';
 import Modal from '@/components/Modal';
@@ -9,9 +10,8 @@ import TrackCard from '@/components/TrackCard';
 import { useAuth } from '@/context/AuthContext';
 import { canCreatePlaylist, playlistLimit } from '@/lib/rules';
 import { getCollection, newId, setCollection } from '@/lib/storage';
-import { formatDate, formatNumber } from '@/lib/format';
+import { formatDate } from '@/lib/format';
 import type { Playlist, Track } from '@/types/domain';
-import { canSeeAnalytics } from '@/lib/rules';
 
 export default function PlaylistsPage() {
   const { currentUser } = useAuth();
@@ -100,6 +100,9 @@ export default function PlaylistsPage() {
                     </p>
                   </div>
                   <div className="premium-playlist-actions">
+                    <Link className="premium-row-btn add-track-btn" href={`/library?playlistId=${encodeURIComponent(playlist.id)}`} title="Add tracks">
+                      <i className="fas fa-plus"></i>
+                    </Link>
                     <button className="premium-row-btn rename-btn" onClick={() => setEditing(playlist)} title="Rename">
                       <i className="fas fa-edit"></i>
                     </button>

@@ -15,6 +15,7 @@ import {
   writeStore,
   setCollection
 } from '@/lib/storage';
+import { getMediaUrl, migrateTrackAudioToIndexedDb } from '@/lib/mediaStorage';
 import type { RepeatMode, Track } from '@/types/domain';
 
 interface PlayerContextValue {
@@ -59,9 +60,21 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     setAudioElement(new Audio());
   }, []);
 
+  const loadTracks = useCallback(async () => {
+    const storedTracks = getCollection('tracks') as Track[];
+    const migratedTracks = await migrateTrackAudioToIndexedDb(storedTracks);
+
+    if (migratedTracks.changed) {
+      setCollection('tracks', migratedTracks.tracks);
+    }
+
+    setTracks(migratedTracks.tracks);
+    return migratedTracks.tracks;
+  }, []);
+
   useEffect(() => {
     const refreshTracks = () => {
-      setTracks(getCollection('tracks'));
+      void loadTracks();
     };
 
     const handleStorageUpdate = (event: Event) => {
@@ -77,35 +90,76 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener('focus', refreshTracks);
       window.removeEventListener('storage-update', handleStorageUpdate);
     };
-  }, []);
+  }, [loadTracks]);
 
   useEffect(() => {
-    const allTracks = getCollection('tracks');
-    setTracks(allTracks);
-    const saved = readStore('player', null as null | { currentTrackId?: string; queueIds: string[]; volume: number; repeatMode: RepeatMode; shuffle: boolean });
-    if (saved) {
-      setCurrentTrackId(saved.currentTrackId);
-      setQueueIds(saved.queueIds);
-      setPlayerVolume(saved.volume);
-      setRepeat(saved.repeatMode);
-      setShuffle(saved.shuffle);
-    } else if (allTracks[0]) {
-      setCurrentTrackId(allTracks[0].id);
-      setQueueIds(allTracks.map((item) => item.id));
-    }
-  }, []);
+    const restorePlayer = async () => {
+      const allTracks = await loadTracks();
+      const saved = readStore('player', null as null | { currentTrackId?: string; queueIds: string[]; volume: number; repeatMode: RepeatMode; shuffle: boolean });
+
+      if (saved) {
+        setCurrentTrackId(saved.currentTrackId);
+        setQueueIds(saved.queueIds);
+        setPlayerVolume(saved.volume);
+        setRepeat(saved.repeatMode);
+        setShuffle(saved.shuffle);
+      } else if (allTracks[0]) {
+        setCurrentTrackId(allTracks[0].id);
+        setQueueIds(allTracks.map((item) => item.id));
+      }
+    };
+
+    void restorePlayer();
+  }, [loadTracks]);
 
   useEffect(() => {
-    if (!audioElement || !currentTrack) return;
+    if (!audioElement) return;
 
-    audioElement.pause();
-    audioElement.src = currentTrack.audioUrl ?? '';
-    audioElement.load();
+    let cancelled = false;
+    let objectUrl = '';
+
+    const loadAudioSource = async () => {
+      audioElement.pause();
+
+      if (!currentTrack?.audioUrl) {
+        audioElement.removeAttribute('src');
+        audioElement.load();
+        return;
+      }
+
+      const url = await getMediaUrl(currentTrack.audioUrl);
+
+      if (cancelled) {
+        if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+        return;
+      }
+
+      objectUrl = url.startsWith('blob:') ? url : '';
+      audioElement.src = url;
+      audioElement.load();
+
+      if (isPlaying) {
+        audioElement.play().catch(() => {});
+      }
+    };
+
+    void loadAudioSource();
+
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [audioElement, currentTrack?.audioUrl, currentTrack?.id]);
+
+  useEffect(() => {
+    if (!audioElement) return;
 
     if (isPlaying) {
       audioElement.play().catch(() => {});
+    } else {
+      audioElement.pause();
     }
-  }, [audioElement, currentTrack, isPlaying]);
+  }, [audioElement, isPlaying]);
 
   useEffect(() => {
     if (!audioElement) return;

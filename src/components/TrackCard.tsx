@@ -8,6 +8,7 @@ import { formatNumber } from '@/lib/format';
 import { canSeeAnalytics } from '@/lib/rules';
 import { isEarlyAccessActive } from '@/lib/earlyAccess';
 import { getCollection } from '@/lib/storage';
+import { getMediaUrl } from '@/lib/mediaStorage';
 import type { Artist, Album, Track } from '@/types/domain';
 
 export default function TrackCard({ track, queueIds = [], action }: { track: Track; queueIds?: string[]; action?: React.ReactNode }) {
@@ -16,15 +17,22 @@ export default function TrackCard({ track, queueIds = [], action }: { track: Tra
   const [showMenu, setShowMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const handleDownload = (e: React.MouseEvent) => {
-    e.stopPropagation(); 
-    if (track.audioUrl) {
-      const link = document.createElement('a');
-      link.href = track.audioUrl; 
-      link.download = `${track.title}.mp3`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+  const handleDownload = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!track.audioUrl) return;
+
+    const href = await getMediaUrl(track.audioUrl);
+    if (!href) return;
+
+    const link = document.createElement('a');
+    link.href = href;
+    link.download = `${track.title}.mp3`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    if (href.startsWith('blob:')) {
+      window.setTimeout(() => URL.revokeObjectURL(href), 1000);
     }
   };
 

@@ -8,6 +8,7 @@ import TrackCard from '@/components/TrackCard';
 import { useAuth } from '@/context/AuthContext';
 import { canManageWorks, canSeeAnalytics } from '@/lib/rules';
 import { getCollection, newId, setCollection } from '@/lib/storage';
+import { deleteStoredMedia, getMediaUrl, migrateTrackAudioToIndexedDb, saveMediaFile } from '@/lib/mediaStorage';
 import { formatCurrency, formatNumber } from '@/lib/format';
 import { createEarlyAccessMeta, syncExpiredEarlyAccess } from '@/lib/earlyAccess';
 import { processReleaseNotifications } from '@/lib/releaseNotifications';
@@ -37,8 +38,15 @@ export default function ArtistManagePage() {
   ]);
 
   // ✅ تابع به‌روز کردن دیتا
-  const refreshData = () => {
-    setTracks(getCollection('tracks') as Track[]);
+  const refreshData = async () => {
+    const storedTracks = getCollection('tracks') as Track[];
+    const migratedTracks = await migrateTrackAudioToIndexedDb(storedTracks);
+
+    if (migratedTracks.changed) {
+      setCollection('tracks', migratedTracks.tracks);
+    }
+
+    setTracks(migratedTracks.tracks);
     setAlbums(getCollection('albums') as Album[]);
     setArtists(getCollection('artists') as Artist[]);
   };
@@ -52,25 +60,29 @@ export default function ArtistManagePage() {
   useEffect(() => {
     if (!mounted) return;
 
-    const syncReleases = () => {
+    const syncReleases = async () => {
       // ✅ پردازش همه نوتیفیکیشن‌ها (هم Early Access و هم Public Release)
       processReleaseNotifications();
 
-      // ✅ به‌روز کردن state از storage
-      refreshData();
-      
       // Early Access sync (برای غیرفعال کردن early access بعد از انقضای زمان)
       const synced = syncExpiredEarlyAccess();
-      setTracks(synced.tracks);
+      const migratedTracks = await migrateTrackAudioToIndexedDb(synced.tracks as Track[]);
+
+      if (migratedTracks.changed) {
+        setCollection('tracks', migratedTracks.tracks);
+      }
+
+      setTracks(migratedTracks.tracks);
       setAlbums(synced.albums);
+      setArtists(getCollection('artists') as Artist[]);
     };
 
     // دریافت آرتیست‌ها
-    refreshData();
+    void refreshData();
 
-    syncReleases();
+    void syncReleases();
     // ✅ Interval 30 ثانیه
-    const timer = window.setInterval(syncReleases, 30000);
+    const timer = window.setInterval(() => void syncReleases(), 30000);
     return () => window.clearInterval(timer);
   }, [mounted]);
 
@@ -82,7 +94,7 @@ export default function ArtistManagePage() {
       const { key } = event.detail;
       // اگر هر کدام از کلیدهای مربوط به دیتا تغییر کرد، refresh کن
       if (key === 'tracks' || key === 'albums' || key === 'artists' || key === 'reset') {
-        refreshData();
+        void refreshData();
       }
     };
 
@@ -159,7 +171,7 @@ export default function ArtistManagePage() {
     const type = String(form.get('type')) as 'album' | 'single';
     const earlyAccessMeta = createEarlyAccessMeta();
 
-    const fileToBase64 = (file: File): Promise<string> =>
+    const fileToDataUrl = (file: File): Promise<string> =>
       new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.readAsDataURL(file);
@@ -167,14 +179,22 @@ export default function ArtistManagePage() {
         reader.onerror = reject;
       });
 
-    const getAudioDuration = (url: string): Promise<number> =>
-      new Promise((resolve) => {
+    const getAudioDuration = async (source: string): Promise<number> => {
+      const url = await getMediaUrl(source);
+      const shouldRevoke = url.startsWith('blob:');
+
+      return new Promise((resolve) => {
         const audio = new Audio(url);
         audio.onloadedmetadata = () => {
+          if (shouldRevoke) URL.revokeObjectURL(url);
           resolve(Math.round(audio.duration));
         };
-        audio.onerror = () => resolve(0);
+        audio.onerror = () => {
+          if (shouldRevoke) URL.revokeObjectURL(url);
+          resolve(0);
+        };
       });
+    };
 
     // =========================
     // EDIT MODE
@@ -196,11 +216,11 @@ export default function ArtistManagePage() {
       let newDuration = editingTrack.duration;
 
       if (coverFile instanceof File && coverFile.size > 0) {
-        newCoverUrl = await fileToBase64(coverFile);
+        newCoverUrl = await fileToDataUrl(coverFile);
       }
 
       if (audioFile instanceof File && audioFile.size > 0) {
-        newAudioUrl = await fileToBase64(audioFile);
+        newAudioUrl = await saveMediaFile(audioFile, 'audio');
         newDuration = await getAudioDuration(newAudioUrl);
       }
 
@@ -223,6 +243,10 @@ export default function ArtistManagePage() {
       setTracks(updatedTracks);
       setCollection("tracks", updatedTracks);
 
+      if (newAudioUrl !== editingTrack.audioUrl) {
+        void deleteStoredMedia(editingTrack.audioUrl);
+      }
+
       setEditingTrack(null);
       formElement.reset();
       return;
@@ -237,7 +261,7 @@ export default function ArtistManagePage() {
       const albumGenre = String(form.get('albumGenre'));
       const albumReleaseDate = String(form.get('albumReleaseDate')) || new Date().toISOString().slice(0, 16);
       const albumCoverFile = form.get('albumCover');
-      const albumCoverUrl = albumCoverFile instanceof File ? await fileToBase64(albumCoverFile) : "";
+      const albumCoverUrl = albumCoverFile instanceof File && albumCoverFile.size > 0 ? await fileToDataUrl(albumCoverFile) : "";
 
       const createdTracks: Track[] = [];
 
@@ -262,8 +286,8 @@ export default function ArtistManagePage() {
 
         let trackAudioUrl = "";
 
-        if (audio instanceof File) {
-          trackAudioUrl = await fileToBase64(audio);
+        if (audio instanceof File && audio.size > 0) {
+          trackAudioUrl = await saveMediaFile(audio, 'audio');
         }
 
         const trackDuration =
@@ -272,8 +296,8 @@ export default function ArtistManagePage() {
             : 0;
 
         const trackCoverUrl =
-          cover instanceof File
-            ? await fileToBase64(cover)
+          cover instanceof File && cover.size > 0
+            ? await fileToDataUrl(cover)
             : albumCoverUrl;
 
         createdTracks.push({
@@ -353,12 +377,12 @@ export default function ArtistManagePage() {
 
     let audioUrl = "";
 
-    if (audioFile instanceof File) {
-      audioUrl = await fileToBase64(audioFile);
+    if (audioFile instanceof File && audioFile.size > 0) {
+      audioUrl = await saveMediaFile(audioFile, 'audio');
     }
 
     const duration = audioUrl ? await getAudioDuration(audioUrl) : 0;
-    const coverUrl = coverFile instanceof File ? await fileToBase64(coverFile) : "";
+    const coverUrl = coverFile instanceof File && coverFile.size > 0 ? await fileToDataUrl(coverFile) : "";
 
     const track: Track = {
       id: newId('track'),
@@ -389,7 +413,10 @@ export default function ArtistManagePage() {
   };
 
   const removeTrack = (trackId: string) => {
+    const removedTrack = tracks.find((t) => t.id === trackId);
     const nextTracks = tracks.filter((t) => t.id !== trackId);
+
+    void deleteStoredMedia(removedTrack?.audioUrl);
 
     const nextAlbums = albums
       .map((album) => ({

@@ -7,6 +7,9 @@ import { useAuth } from '@/context/AuthContext';
 import { getCollection } from '@/lib/storage';
 import type { Artist } from '@/types/domain';
 
+const getErrorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+
 function LoginContent() {
   const router = useRouter();
   const { login, registerListener, registerArtist } = useAuth();
@@ -50,15 +53,19 @@ function LoginContent() {
       setError('You must accept the privacy policy.');
       return;
     }
-    registerListener({
-      displayName: String(form.get('displayName')),
-      email: String(form.get('email')),
-      password,
-      birthDate: String(form.get('birthDate')),
-      gender: String(form.get('gender')),
-      privacyAccepted: true
-    });
-    router.push('/home');
+    try {
+      registerListener({
+        displayName: String(form.get('displayName')),
+        email: String(form.get('email')),
+        password,
+        birthDate: String(form.get('birthDate')),
+        gender: String(form.get('gender')),
+        privacyAccepted: true
+      });
+      router.push('/home');
+    } catch (error) {
+      setError(getErrorMessage(error));
+    }
   };
 
   const handleArtist = (event: FormEvent<HTMLFormElement>) => {
@@ -80,13 +87,17 @@ function LoginContent() {
       return;
     }
 
-    registerArtist({
-      email: String(form.get('email')),
-      password: String(form.get('password')),
-      artistName: String(form.get('artistName')),
-      sampleWorks
-    });
-    router.push('/home');
+    try {
+      registerArtist({
+        email: String(form.get('email')),
+        password: String(form.get('password')),
+        artistName: String(form.get('artistName')),
+        sampleWorks
+      });
+      router.push('/home');
+    } catch (error) {
+      setError(getErrorMessage(error));
+    }
   };
 
   const handleReset = (event: FormEvent<HTMLFormElement>) => {

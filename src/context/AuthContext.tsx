@@ -63,6 +63,31 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 const shouldUseEnglishDefault = (user: User) =>
   user.role === "artist" || user.role === "support" || user.role === "admin";
 
+const normalizeEmail = (email: string) => email.trim().toLowerCase();
+
+const hasDuplicateCredentials = (
+  nextUsers: User[],
+  email: string,
+  password: string,
+) =>
+  nextUsers.some(
+    (user) =>
+      normalizeEmail(user.email) === normalizeEmail(email) &&
+      user.password === password,
+  );
+
+const assertUniqueCredentials = (
+  nextUsers: User[],
+  email: string,
+  password: string,
+) => {
+  if (hasDuplicateCredentials(nextUsers, email, password)) {
+    throw new Error(
+      "An account with this email and password already exists. Please log in or use different credentials.",
+    );
+  }
+};
+
 const normalizeUsers = (nextUsers: User[], nextArtists: Artist[]) => {
   let changed = false;
   const normalized = nextUsers.map((user) => {
@@ -210,11 +235,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const registerListener = useCallback(
     (payload: RegisterListenerPayload) => {
+      const latestUsers = getCollection("users") as User[];
+      assertUniqueCredentials(latestUsers, payload.email, payload.password);
+
       const user: User = {
         id: newId("user"),
         username: `user_${Math.floor(Math.random() * 9000 + 1000)}`,
         displayName: payload.displayName,
-        email: payload.email,
+        email: payload.email.trim(),
         password: payload.password,
         role: "listener",
         subscription: "base",
@@ -231,20 +259,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           privacyAccepted: payload.privacyAccepted,
         },
       };
-      persistUsers([...users, user]);
+      persistUsers([...latestUsers, user]);
       setCurrent(user.id);
       setCurrentUserId(user.id);
       return user;
     },
-    [persistUsers, users],
+    [persistUsers],
   );
 
   const registerArtist = useCallback(
     (payload: RegisterArtistPayload) => {
+      const latestUsers = getCollection("users") as User[];
+      assertUniqueCredentials(latestUsers, payload.email, payload.password);
+
       const artist: Artist = {
         id: newId("artist"),
         name: payload.artistName,
-        email: payload.email,
+        email: payload.email.trim(),
         bio: "Artist account request is pending approval.",
         verified: false,
         status: "pending",
@@ -258,7 +289,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         id: newId("user"),
         username: payload.artistName.replace(/\s+/g, "_").toLowerCase(),
         displayName: payload.artistName,
-        email: payload.email,
+        email: payload.email.trim(),
         password: payload.password,
         role: "artist",
         subscription: "base",
@@ -276,12 +307,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         },
       };
       persistArtists([...artists, artist]);
-      persistUsers([...users, user]);
+      persistUsers([...latestUsers, user]);
       setCurrent(user.id);
       setCurrentUserId(user.id);
       return artist;
     },
-    [artists, persistArtists, persistUsers, users],
+    [artists, persistArtists, persistUsers],
   );
 
   const updateCurrentUser = useCallback(

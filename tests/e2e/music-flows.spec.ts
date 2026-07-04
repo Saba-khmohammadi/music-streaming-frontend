@@ -29,25 +29,24 @@ async function loginAs(page: Page, account: { email: string; password: string; u
   await expect(page).toHaveURL(/\/home$/);
 }
 
-test.describe(' Sharif WebProg - Comprehensive Scenario & Responsive Tests', () => {
+test.describe('Music Streamer Tests: ', () => {
 
   test('01 - Scenario: Login retries on failure and successfully enters on correct password', async ({ page }) => {
     await page.goto('/login');
-
     await page.locator('input[name="email"]').fill(accounts.listener.email);
     await page.locator('input[name="password"]').fill('wrong-pass-1');
-
     await page.locator('button[type="submit"], button:has-text("Enter"), button:has-text("Sign in")').first().click();
-    
     await expect(page.locator('body')).toContainText(/Invalid|password|خطا|اشتباه/i);
-
     await page.locator('input[name="password"]').fill('wrong-pass-2');
     await page.locator('button[type="submit"], button:has-text("Enter"), button:has-text("Sign in")').first().click();
     await expect(page.locator('body')).toContainText(/Invalid|password|خطا|اشتباه/i);
-
     await page.locator('input[name="password"]').fill(accounts.listener.password);
-    await page.locator('button[type="submit"], button:has-text("Enter"), button:has-text("Sign in")').first().click();
-    await expect(page).toHaveURL(/\/home$/, { timeout: 10_000 });
+
+    await Promise.all([
+      page.waitForNavigation({ url: /\/home$/, timeout: 15_000 }),
+      page.locator('button[type="submit"], button:has-text("Enter"), button:has-text("Sign in")').first().click()
+    ]);
+    await expect(page).toHaveURL(/\/home$/);
   });
 
   test('02 - Scenario: Base user hits playlist creation boundaries at max 6 items', async ({ page }) => {

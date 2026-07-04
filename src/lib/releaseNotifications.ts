@@ -1,53 +1,44 @@
-// src/lib/releaseNotifications.ts
-
 import { getCollection, setCollection, newId } from "@/lib/storage";
 import type { Track, User, AppNotification } from "@/types/domain";
 
-export const processReleaseNotifications = () => {
-  const tracks = getCollection("tracks") as Track[];
+export const processReleaseNotifications = (
+  publicTracks: Track[]
+) => {
   const users = getCollection("users") as User[];
   const notifications = getCollection("notifications") as AppNotification[];
+  const tracks = getCollection("tracks") as Track[];
 
-  const now = Date.now();
+  const existingKeys = new Set(
+    notifications
+      .filter(n => n.title === "🎵 New Release")
+      .map(n => `${n.userId}-${n.link}`)
+  );
 
-  let updated = false;
-  const newNotifs: AppNotification[] = [];
+  const newNotifications: AppNotification[] = [];
+  let tracksChanged = false;
 
   const nextTracks = tracks.map(track => {
-    // ❌ حذف شد: if (track.releaseNotified) return track;
+    const isPublic = publicTracks.some(t => t.id === track.id);
 
-    // زمان انتشار را محاسبه کن
-    const releaseTime = new Date(track.releaseDateTime || track.releaseDate).getTime();
-    
-    // اگر زمان انتشار نرسیده، رد کن
-    if (now < releaseTime) return track;
+    if (!isPublic) return track;
 
-    // پیدا کردن فالوئرهای Base و Silver
-    const followers = users.filter(user =>
-      user.followedArtistIds?.includes(track.artistId) &&
-      (user.subscription === "base" || user.subscription === "silver")
+    // قبلاً پردازش شده
+    if (track.releaseNotified) return track;
+
+    const followers = users.filter(
+      user =>
+        user.subscription !== "gold" &&
+        user.followedArtistIds?.includes(track.artistId)
     );
 
-    // ساخت Set برای deduplication - کاربرانی که قبلاً برای این ترک نوتیفیکیشن گرفته‌اند
-    const followerIdsWithNotification = new Set(
-      notifications
-        .filter(
-          n =>
-            n.link === `/tracks/${track.id}` &&
-            n.title === "🎵 New Release"
-        )
-        .map(n => n.userId)
-        .filter((id): id is string => Boolean(id))
-    );
+    followers.forEach(user => {
+      const key = `${user.id}-/tracks/${track.id}`;
 
-    // فقط کاربرانی که قبلاً نوتیفیکیشن نگرفته‌اند
-    const newFollowers = followers.filter(
-      user => !followerIdsWithNotification.has(user.id)
-    );
+      if (existingKeys.has(key)) return;
 
-    // ساخت نوتیفیکیشن برای کاربران جدید
-    newFollowers.forEach(user => {
-      newNotifs.push({
+      existingKeys.add(key);
+
+      newNotifications.push({
         id: newId("notification"),
         role: "listener",
         userId: user.id,
@@ -59,28 +50,22 @@ export const processReleaseNotifications = () => {
       });
     });
 
-    // ✅ فقط اگر نوتیف جدیدی ساخته شد، آپدیت کن
-    if (newFollowers.length > 0) {
-      updated = true;
-    }
+    tracksChanged = true;
 
-    // ❌ حذف شد: دیگر releaseNotified رو ست نمی‌کنیم
-    // if (releaseTime <= now) {
-    //   updated = true;
-    //   return {
-    //     ...track,
-    //     releaseNotified: true
-    //   };
-    // }
-
-    return track;
+    return {
+      ...track,
+      releaseNotified: true
+    };
   });
 
-  // ذخیره تغییرات
-  if (updated) {
+  if (tracksChanged) {
     setCollection("tracks", nextTracks);
-    if (newNotifs.length > 0) {
-      setCollection("notifications", [...notifications, ...newNotifs]);
-    }
+  }
+
+  if (newNotifications.length > 0) {
+    setCollection("notifications", [
+      ...notifications,
+      ...newNotifications
+    ]);
   }
 };

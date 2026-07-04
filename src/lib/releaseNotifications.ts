@@ -1,4 +1,8 @@
+
 import { getCollection, setCollection, newId } from "@/lib/storage";
+
+import { canReceiveNotification } from "@/lib/notifications";
+
 import type { Track, User, AppNotification } from "@/types/domain";
 
 export const processReleaseNotifications = (
@@ -32,6 +36,11 @@ export const processReleaseNotifications = (
     );
 
     followers.forEach(user => {
+      // ✅ بررسی محدودیت روزانه قبل از ساخت نوتیف
+      if (!canReceiveNotification(user)) {
+        return;
+      }
+
       const key = `${user.id}-/tracks/${track.id}`;
 
       if (existingKeys.has(key)) return;

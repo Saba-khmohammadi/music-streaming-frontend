@@ -13,17 +13,43 @@ import type { AppNotification } from '@/types/domain';
 export default function NotificationsPage() {
   const { currentUser } = useAuth();
   const [notifications, setNotifications] = useState<AppNotification[]>(getCollection('notifications'));
+  
   if (!currentUser) return <AppShell><div /></AppShell>;
 
-  const visible = notifications.filter((item) => item.role === currentUser.role || item.role === 'all' || item.userId === currentUser.id);
-  const persist = (next: AppNotification[]) => { setNotifications(next); setCollection('notifications', next); };
-  const markRead = (id: string) => persist(notifications.map((item) => item.id === id ? { ...item, isRead: true } : item));
-  const deleteItem = (id: string) => persist(notifications.filter((item) => item.id !== id));
-  const readAll = () => persist(notifications.map((item) => visible.some((visibleItem) => visibleItem.id === item.id) ? { ...item, isRead: true } : item));
+  // ✅ اصلاح فیلتر: اگر userId دارد، فقط برای همان کاربر نمایش داده شود
+  const visible = notifications.filter((item) => {
+    if (item.userId) {
+      return item.userId === currentUser.id;
+    }
+
+    return (
+      item.role === "all" ||
+      item.role === currentUser.role
+    );
+  });
+
+  const persist = (next: AppNotification[]) => { 
+    setNotifications(next); 
+    setCollection('notifications', next); 
+  };
+  
+  const markRead = (id: string) => 
+    persist(notifications.map((item) => 
+      item.id === id ? { ...item, isRead: true } : item
+    ));
+  
+  const deleteItem = (id: string) => 
+    persist(notifications.filter((item) => item.id !== id));
+  
+  const readAll = () => 
+    persist(notifications.map((item) => 
+      visible.some((visibleItem) => visibleItem.id === item.id) 
+        ? { ...item, isRead: true } 
+        : item
+    ));
 
   return (
     <AppShell>
-      {/* هدر صفحه: دکمه Read All رو با استایل تعاملی جدیدمون ست کردیم */}
       <PageHeader 
         title="Notifications" 
         description="Unread notifications are highlighted, with actions to read all, delete, and navigate directly." 
@@ -41,12 +67,10 @@ export default function NotificationsPage() {
           {visible.map((item) => (
             <article key={item.id} className={`premium-notification-card ${item.isRead ? 'read' : 'unread'}`}>
               
-              {/* ردیف اصلی نوتیفیکیشن */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px' }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                     <strong style={{ color: '#fff', fontSize: '16px' }}>{item.title}</strong>
-                    {/* بج وضعیت به صورت یک نقطه درخشان یا مینی بج محو */}
                     <span className={`notif-status-tag ${item.isRead ? 'read' : 'unread'}`}>
                       {item.isRead ? 'Read' : 'Unread'}
                     </span>
@@ -55,7 +79,6 @@ export default function NotificationsPage() {
                   <small className="muted" style={{ fontSize: '12px', opacity: 0.5 }}>{formatDate(item.createdAt)}</small>
                 </div>
   
-                {/* 🌟 دکمه‌های اکشنِ آیکونیک و مینیاتوری در سمت راست برای خلوت شدن فضا */}
                 <div className="notif-action-cluster" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                   {item.link ? (
                     <Link className="notif-mini-btn view" href={item.link} title="View Details">

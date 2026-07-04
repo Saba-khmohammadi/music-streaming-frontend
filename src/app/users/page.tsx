@@ -99,26 +99,40 @@ export default function UsersPage() {
               <div className="user-card-header">
                 <img src={user.avatarUrl} alt={user.displayName} />
                 <div>
-                  <h3>{user.displayName}</h3>
+                  <h3>
+                    {user.displayName}
+                    {user.verifiedArtist && (
+                      <i className="fas fa-check-circle verified-icon" title="Verified Artist"></i>
+                    )}
+                  </h3>
                   <p className="muted">@{user.username}</p>
                 </div>
               </div>
 
-              <div
-                style={{
-                  display: "flex",
-                  gap: 8,
-                  flexWrap: "wrap",
-                  marginTop: 12,
-                }}
+              <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+              <Link 
+                className="btn-premium btn-view" 
+                href={`/users/${user.id}`} 
+                title="View Profile"
               >
-                <span className="badge">
-                  {displayRoleLabel(user.role, language)}
-                </span>
-                {user.verifiedArtist ? (
-                  <span className="badge success">Verified artist</span>
-                ) : null}
-                {isSelf ? <span className="badge warning">You</span> : null}
+                <i className="fas fa-eye" style={{ margin: 0 }}></i>
+              </Link>
+              <button
+                  className={`btn-premium ${isSelf ? "btn-self" : isFollowing ? "btn-unfollow" : "btn-follow"}`}
+                  disabled={isSelf}
+                  onClick={() => toggleFollowUser(user.id)}
+                  title={isSelf ? "This is you" : isFollowing ? "Unfollow" : "Follow"}
+                  style={{ minWidth: "42px" }}
+                >
+                  {isSelf ? (
+                    /* 👑 آیکون تاج یا ستاره برای اکانت خودت */
+                    <i className="fas fa-crown" style={{ color: "#fbbf24", margin: 0 }}></i>
+                  ) : isFollowing ? (
+                    <i className="fas fa-user-minus" style={{ margin: 0 }}></i>
+                  ) : (
+                    <i className="fas fa-user-plus" style={{ margin: 0 }}></i>
+                  )}
+                </button>
               </div>
 
               <div className="mini-stats-grid">
@@ -134,30 +148,6 @@ export default function UsersPage() {
                   <strong>{formatNumber(displayedDailyStreams)}</strong>
                   <span className="muted">Daily streams</span>
                 </div>
-              </div>
-
-              <div
-                style={{
-                  display: "flex",
-                  gap: 10,
-                  flexWrap: "wrap",
-                  marginTop: 14,
-                }}
-              >
-                <Link className="btn ghost" href={`/users/${user.id}`}>
-                  View profile
-                </Link>
-                <button
-                  className={isFollowing ? "btn ghost" : "btn primary"}
-                  disabled={isSelf}
-                  onClick={() => toggleFollowUser(user.id)}
-                >
-                  {isSelf
-                    ? "Your account"
-                    : isFollowing
-                      ? "Unfollow"
-                      : "Follow"}
-                </button>
               </div>
             </article>
           );

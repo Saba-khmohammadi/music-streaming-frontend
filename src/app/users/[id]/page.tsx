@@ -102,28 +102,34 @@ export default function UserPublicProfilePage({
           <p className="page-description">@{profileUser.username}</p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <span className="badge">
-              Role: {displayRoleLabel(profileUser.role, language)}
+               <i className="fas fa-user-tag"></i> {displayRoleLabel(profileUser.role, language)}
             </span>
-            {profileUser.role !== "artist" ? (
-              <span className="badge">
-                Subscription:{" "}
-                {displaySubscriptionLabel(profileUser.subscription, language)}
+            
+            {profileUser.verifiedArtist && (
+              <span className="badge success">
+                <i className="fas fa-check-circle"></i> Verified
               </span>
-            ) : null}
-            {profileUser.verifiedArtist ? (
-              <span className="badge success">Verified artist</span>
-            ) : null}
-            {isSelf ? (
-              <span className="badge warning">This is your profile</span>
-            ) : null}
+            )}
+
+            {profileUser.role !== "artist" && (
+              <span className="badge">
+                <i className="fas fa-star"></i> {displaySubscriptionLabel(profileUser.subscription, language)}
+              </span>
+            )}
           </div>
         </div>
         <button
-          className={isFollowing ? "btn ghost" : "btn primary"}
+          className={`btn-premium ${isSelf ? "btn-self" : isFollowing ? "btn-unfollow" : "btn-follow"}`}
           disabled={isSelf}
           onClick={() => toggleFollowUser(profileUser.id)}
         >
-          {isSelf ? "Your account" : isFollowing ? "Unfollow" : "Follow"}
+          {isSelf ? (
+            <> <i className="fas fa-user-circle"></i> Your account </>
+          ) : isFollowing ? (
+            <> <i className="fas fa-user-minus"></i> Unfollow </>
+          ) : (
+            <> <i className="fas fa-user-plus"></i> Follow </>
+          )}
         </button>
       </section>
 

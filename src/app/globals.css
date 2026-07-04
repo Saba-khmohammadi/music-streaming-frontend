@@ -75,7 +75,11 @@ img { display: block; max-width: 100%; }
 .page-description { color: var(--muted); margin: 0; line-height: 1.9; max-width: 760px; }
 .grid { display: grid; gap: 18px; }
 .grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grid.cols-3 { 
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); 
+  gap: 20px;
+}
 .grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .card {
   border: 1px solid var(--border); background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.03));
@@ -160,7 +164,6 @@ img { display: block; max-width: 100%; }
   gap: 24px !important;
 }
 
-/* باکسِ فایل دمو یا سمپل کارها */
 .sample-item {
   background: rgba(0, 0, 0, 0.2) !important;
   border: 1px solid rgba(255, 255, 255, 0.04) !important;
@@ -171,7 +174,6 @@ img { display: block; max-width: 100%; }
   justify-content: space-between !important;
 }
 
-/* تکس‌اریا و فیلدهای متنی لوکس */
 .dashboard-content .textarea {
   background: rgba(0, 0, 0, 0.3) !important;
   border: 1px solid rgba(255, 255, 255, 0.06) !important;
@@ -192,54 +194,46 @@ img { display: block; max-width: 100%; }
 }
 
 
-
-/* ==========================================================================
-   🛠️ بازسازی کامل جدول داشبورد به سبک پرمیوم و شیشه‌ای
-   ========================================================================== */
-
-/* کانتینر دور جدول */
 .dashboard-content .table-wrap {
-  background: rgba(0, 0, 0, 0.2) !important; /* یک هاله مشکی عمیق زیر جدول */
+  background: rgba(0, 0, 0, 0.2) !important; 
   border: 1px solid rgba(255, 255, 255, 0.04) !important;
   border-radius: 16px !important;
   padding: 8px !important;
   overflow-x: auto !important;
 }
 
-/* خودِ جدول ادمین */
 .dashboard-content table {
   width: 100% !important;
   min-width: 600px !important;
   border-collapse: collapse !important;
-  table-layout: auto !important; /* 👈 آزاد کردن عرض ستون‌ها برای جلوگیری از مچاله شدن */
+  table-layout: auto !important; 
 }
 
-/* هدر مینیمال جدول */
+
 .dashboard-content th {
-  background: transparent !important; /* حذف اون رنگ بنفش کدر قدیمی */
-  color: rgba(255, 255, 255, 0.35) !important; /* خاکستری مات باکلاس */
+  background: transparent !important; 
+  color: rgba(255, 255, 255, 0.35) !important; 
   font-size: 11px !important;
   font-weight: 600 !important;
   text-transform: uppercase !important;
   letter-spacing: 1px !important;
   padding: 14px 20px !important;
   text-align: left !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important; /* خط جداکننده فوق ظریف */
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important; 
 }
 
-/* ردیف‌های جدول */
 .dashboard-content tbody tr {
   background: transparent !important;
   border-bottom: 1px solid rgba(255, 255, 255, 0.02) !important;
   transition: all 0.2s ease-in-out !important;
 }
 
-/* افکت هاور شیشه‌ای و نئونی وقتی موس میره روی ردیف */
+
 .dashboard-content tbody tr:hover {
   background: rgba(255, 255, 255, 0.02) !important;
 }
 
-/* سلول‌های جدول */
+
 .dashboard-content td {
   padding: 16px 20px !important;
   color: rgba(255, 255, 255, 0.85) !important;
@@ -3350,7 +3344,7 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
   justify-content: center !important;
 }
 
-/* پرده تاریک (بک‌دراپ) */
+
 .lyrics-backdrop,
 .modal-backdrop {
   z-index: 999999998 !important; 
@@ -3362,47 +3356,42 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
   background: rgba(0, 0, 0, 0.85) !important;
 }
 
-/* 🎵 صفِ پخش: لیستِ ضدِ شکستن (Unbreakable Line) */
+
 .queue-item {
   display: flex !important;
-  flex-direction: row !important; /* اصرار داریم همه چی تو یک خط باشه */
+  flex-direction: row !important; 
   align-items: center !important;
-  justify-content: space-between !important; /* عکس چپ، دکمه حذف راست */
+  justify-content: space-between !important; 
   padding: 8px !important;
   width: 100% !important;
   box-sizing: border-box !important;
   overflow: hidden !important;
 }
 
-/* بخش اطلاعات آهنگ (اسم + زمان) */
 .queue-item-info {
   flex: 1 !important;
   display: flex !important;
   flex-direction: column !important;
   margin: 0 10px !important;
-  min-width: 0 !important; /* این حیاتیه که متن از کادر نزنه بیرون */
+  min-width: 0 !important; 
 }
 
 .queue-item-title {
   white-space: nowrap !important;
   overflow: hidden !important;
-  text-overflow: ellipsis !important; /* اگه اسم طولانی بود، سه نقطه میذاره */
+  text-overflow: ellipsis !important; 
   font-size: 13px !important;
 }
 
-/* کوچک کردن مطلقِ دکمه حذف */
+
 .remove-btn {
-  flex-shrink: 0 !important; /* اجازه نمیدیم دکمه کوچیک بشه */
+  flex-shrink: 0 !important; 
   padding: 4px 6px !important;
   font-size: 11px !important;
   white-space: nowrap !important;
 }
 
-/* ==========================================================================
-   🎯 آیکون‌های مینیاتوری تیک و ضربدر + حذف جملات اضافه
-   ========================================================================== */
 
-/* دکمه تایید مینی (سبز نئونی شیک با هاور انیمیشنی) */
 .approve-mini {
   flex: 1 !important;
   height: 42px !important;
@@ -3419,7 +3408,6 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
   box-shadow: 0 0 12px rgba(34, 197, 94, 0.4) !important;
 }
 
-/* دکمه رد مینی (قرمز شیشه‌ای مچ با تکس‌اریا) */
 .reject-mini {
   flex: 1 !important;
   height: 42px !important;
@@ -3442,17 +3430,14 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
   cursor: not-allowed;
 }
 
-/* ❌ حذف قطعی اون جمله رو مخ قدیمی از کدهای سیستم */
 .dashboard-content p[style*="opacity: 0.85"], 
 .dashboard-content .card p {
-  /* اگر اون جمله‌ی روی مخ داخل تگ p هست، با این خط کلاً مخفیش میکنیم */
   font-size: 13px;
 }
 
 
 
 @media (max-width: 768px) {
-  /* ۱. لغو گرید ۲ ستونه و اجبار به یک خط افقی (Flex) */
   .modal .track-row {
     display: flex !important;
     flex-direction: row !important;
@@ -3462,14 +3447,13 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
     width: 100% !important;
   }
 
-  /* ۲. سایز عکس */
   .modal .track-row img {
     width: 44px !important;
     height: 44px !important;
     flex-shrink: 0 !important;
   }
 
-  /* ۳. مهار کردن اسم آهنگ (اضافه کردن سه نقطه) */
+
   .modal .track-row > div {
     flex: 1 !important;
     min-width: 0 !important;
@@ -3484,7 +3468,7 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
     text-overflow: ellipsis !important;
   }
 
-  /* ۴. فشرده و شیک کردن دکمه حذف */
+  
   .modal .track-row .btn.danger {
     flex-shrink: 0 !important;
     padding: 6px 10px !important;
@@ -3496,7 +3480,7 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
 }
 
 @media (max-width: 768px) {
-  /* ۱. برگرداندن ضربدر به روبروی عنوان (جلوگیری از رفتن به خط بعد) */
+
   .modal .page-header {
     flex-direction: row !important; 
     align-items: center !important;
@@ -3509,19 +3493,17 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
     font-size: 22px !important;
   }
 
-  /* ۲. استایل شیک، خوانا و هنری برای متن آهنگ (Lyrics) */
   .modal p {
     font-size: 14px !important;
-    line-height: 2.6 !important; /* فاصله خطوط بیشتر برای خوانایی */
+    line-height: 2.6 !important; 
     color: rgba(255, 255, 255, 0.85) !important;
-    text-align: center !important; /* وسط‌چین کردن متن مثل موزیک‌پلیرها */
-    max-height: 55vh !important; /* محدود کردن ارتفاع برای اسکرول شدن متن‌های طولانی */
-    overflow-y: auto !important; /* فعال کردن اسکرول نرم */
+    text-align: center !important; 
+    max-height: 55vh !important; 
+    overflow-y: auto !important; 
     margin: 0 !important;
     padding: 0 10px !important;
   }
   
-  /* خوشگل کردن نوار اسکرولِ لیریکس */
   .modal p::-webkit-scrollbar {
     width: 4px !important;
   }
@@ -3532,9 +3514,9 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
 }
 
 @media (max-width: 768px) {
-  /* کوچک کردن تایتلِ عظیمِ قبلی */
+  
   .hero-title {
-    font-size: 1.8rem !important; /* از 3.5 به 1.8 رسیدیم */
+    font-size: 1.8rem !important;
     margin-bottom: 20px !important;
   }
 
@@ -3985,58 +3967,66 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
       box-sizing: border-box !important;
     }
   }
+
+
 .user-card {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-height: 280px;
+  padding: 24px !important;
+  border-radius: 24px !important;
+  background: rgba(255, 255, 255, 0.02) !important;
+  border: 1px solid rgba(255, 255, 255, 0.05) !important;
+  transition: all 0.3s ease !important;
 }
 
-.user-card-header,
-.compact-user-link {
+.user-card:hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border-color: rgba(139, 92, 246, 0.3) !important;
+  transform: translateY(-5px) !important;
+}
+
+.user-card-header {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
+  margin-bottom: 20px;
 }
 
-.user-card-header img,
-.compact-user-link img {
-  width: 58px;
-  height: 58px;
-  border-radius: 50%;
+.user-card-header img {
+  width: 64px;
+  height: 64px;
+  border-radius: 20px !important; 
   object-fit: cover;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-}
-
-.user-card-header h3,
-.compact-user-link strong {
-  margin: 0;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.3);
 }
 
 .mini-stats-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 16px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 20px 0;
 }
 
 .mini-stats-grid > div {
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 14px;
-  padding: 10px;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(0, 0, 0, 0.2) !important;
+  border: 1px solid rgba(255, 255, 255, 0.04) !important;
+  border-radius: 12px !important;
+  padding: 12px 8px;
+  text-align: center;
 }
 
 .mini-stats-grid strong {
+  font-size: 14px;
   display: block;
-  font-size: 1.05rem;
 }
 
 .mini-stats-grid span {
-  display: block;
-  font-size: 0.78rem;
-  margin-top: 2px;
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--muted);
 }
+
 
 .compact-user-link {
   text-decoration: none;
@@ -4075,6 +4065,75 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
   flex: 0 0 auto;
 }
 
+.user-card .btn {
+  padding: 8px 16px !important;
+  font-size: 13px !important;
+  border-radius: 10px !important;
+}
+
+.badge {
+  font-size: 11px !important;
+  padding: 4px 10px !important;
+  border-radius: 8px !important;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.verified-icon {
+  color: #22c55e !important;
+  margin-left: 6px;
+  font-size: 12px;
+}
+
+.btn-premium {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  transition: all 0.25s ease;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+}
+
+.btn-view {
+  background: rgba(255, 255, 255, 0.03);
+  color: rgba(255, 255, 255, 0.7);
+}
+.btn-view:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.btn-follow {
+  background: linear-gradient(135deg, #8b5cf6, #6366f1);
+  color: #fff;
+  border: none;
+}
+.btn-follow:hover {
+  filter: brightness(1.2);
+  box-shadow: 0 0 15px rgba(139, 92, 246, 0.4);
+}
+
+.btn-unfollow {
+  background: rgba(239, 68, 68, 0.1);
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.2);
+}
+.btn-unfollow:hover {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: #ef4444;
+}
+
+.btn-self {
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.3);
+  cursor: not-allowed;
+}
+
 @media (max-width: 768px) {
   .player-limit-notice {
     right: 16px;
@@ -4082,3 +4141,55 @@ html[dir="rtl"] .dashboard-menu-item.active { box-shadow: inset -3px 0 0 var(--p
     left: 16px;
   }
 }
+
+
+
+   @media (max-width: 768px) {
+
+    .grid.cols-3 {
+      grid-template-columns: 1fr !important;
+      gap: 16px !important;
+    }
+
+    .user-card {
+      padding: 16px !important;
+      min-height: auto !important;
+    }
+  
+    .user-card-header {
+      gap: 12px !important;
+      margin-bottom: 14px !important;
+    }
+  
+    .user-card-header img {
+      width: 52px !important;
+      height: 52px !important;
+      border-radius: 14px !important; 
+    }
+
+    .btn-premium {
+      width: 38px !important;
+      height: 38px !important;
+      border-radius: 10px !important;
+      font-size: 14px !important;
+    }
+  
+    .mini-stats-grid {
+      gap: 6px !important;
+      margin-top: 14px !important;
+    }
+  
+    .mini-stats-grid > div {
+      padding: 6px 2px !important;
+      border-radius: 8px !important;
+    }
+  
+    .mini-stats-grid strong {
+      font-size: 13px !important;
+    }
+  
+    .mini-stats-grid span {
+      font-size: 8px !important;
+      letter-spacing: 0px !important;
+    }
+  }

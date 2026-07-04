@@ -16,7 +16,6 @@ export default function NotificationsPage() {
   
   if (!currentUser) return <AppShell><div /></AppShell>;
 
-  // ✅ اصلاح فیلتر: اگر userId دارد، فقط برای همان کاربر نمایش داده شود
   const visible = notifications.filter((item) => {
     if (item.userId) {
       return item.userId === currentUser.id;

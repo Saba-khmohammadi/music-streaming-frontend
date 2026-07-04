@@ -11,13 +11,42 @@ import { getCollection, newId, setCollection } from '@/lib/storage';
 import { deleteStoredMedia, getMediaUrl, migrateTrackAudioToIndexedDb, saveMediaFile } from '@/lib/mediaStorage';
 import { formatCurrency, formatNumber } from '@/lib/format';
 import { createEarlyAccessMeta, syncExpiredEarlyAccess } from '@/lib/earlyAccess';
-import { processReleaseNotifications } from '@/lib/releaseNotifications';
-import type { Album, Artist, Track } from '@/types/domain';
+import type { Album, Artist, Track, AppNotification, User } from '@/types/domain';
+
+const createEarlyAccessNotifications = (
+  artistId: string,
+  title: string,
+  trackId: string
+) => {
+  const users = getCollection("users") as User[];
+  const notifications = getCollection("notifications") as AppNotification[];
+
+  const goldFollowers = users.filter(
+    user =>
+      user.subscription === "gold" &&
+      user.followedArtistIds?.includes(artistId)
+  );
+
+  const newNotifications: AppNotification[] = goldFollowers.map(user => ({
+    id: newId("notification"),
+    role: "listener",
+    userId: user.id,
+    title: "🔥 Early Access",
+    message: `"${title}" is now available in Early Access.`,
+    link: `/tracks/${trackId}`,
+    isRead: false,
+    createdAt: new Date().toISOString()
+  }));
+
+  setCollection("notifications", [
+    ...notifications,
+    ...newNotifications
+  ]);
+};
 
 export default function ArtistManagePage() {
   const { currentUser } = useAuth();
   
-  // ✅ State با مقدار اولیه خالی برای جلوگیری از hydration mismatch
   const [mounted, setMounted] = useState(false);
   const [tracks, setTracks] = useState<Track[]>([]);
   const [albums, setAlbums] = useState<Album[]>([]);
@@ -37,7 +66,6 @@ export default function ArtistManagePage() {
     }
   ]);
 
-  // ✅ تابع به‌روز کردن دیتا
   const refreshData = async () => {
     const storedTracks = getCollection('tracks') as Track[];
     const migratedTracks = await migrateTrackAudioToIndexedDb(storedTracks);
@@ -51,20 +79,14 @@ export default function ArtistManagePage() {
     setArtists(getCollection('artists') as Artist[]);
   };
 
-  // ✅ mounted guard
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  // ✅ دریافت دیتا فقط در client
   useEffect(() => {
     if (!mounted) return;
 
     const syncReleases = async () => {
-      // ✅ پردازش همه نوتیفیکیشن‌ها (هم Early Access و هم Public Release)
-      processReleaseNotifications();
-
-      // Early Access sync (برای غیرفعال کردن early access بعد از انقضای زمان)
       const synced = syncExpiredEarlyAccess();
       const migratedTracks = await migrateTrackAudioToIndexedDb(synced.tracks as Track[]);
 
@@ -77,28 +99,23 @@ export default function ArtistManagePage() {
       setArtists(getCollection('artists') as Artist[]);
     };
 
-    // دریافت آرتیست‌ها
     void refreshData();
-
     void syncReleases();
-    // ✅ Interval 30 ثانیه
+
     const timer = window.setInterval(() => void syncReleases(), 30000);
     return () => window.clearInterval(timer);
   }, [mounted]);
 
-  // ✅ اضافه کردن event listener برای به‌روز شدن خودکار
   useEffect(() => {
     if (!mounted) return;
 
     const handleStorageUpdate = (event: CustomEvent) => {
       const { key } = event.detail;
-      // اگر هر کدام از کلیدهای مربوط به دیتا تغییر کرد، refresh کن
       if (key === 'tracks' || key === 'albums' || key === 'artists' || key === 'reset') {
         void refreshData();
       }
     };
 
-    // اضافه کردن event listener
     window.addEventListener('storage-update', handleStorageUpdate as EventListener);
 
     return () => {
@@ -144,7 +161,6 @@ export default function ArtistManagePage() {
     setEditingTrack(track);
   };
 
-  // ✅ اگر mount نشده، چیزی رندر نکن
   if (!mounted) {
     return <AppShell><div /></AppShell>;
   }
@@ -196,9 +212,6 @@ export default function ArtistManagePage() {
       });
     };
 
-    // =========================
-    // EDIT MODE
-    // =========================
     if (editingTrack) {
       const title = String(form.get('title'));
       const genre = String(form.get('genre'));
@@ -252,9 +265,6 @@ export default function ArtistManagePage() {
       return;
     }
     
-    // =========================
-    // NEW ALBUM
-    // =========================
     if (type === "album") {
       const albumId = newId("album");
       const albumTitle = String(form.get('albumTitle'));
@@ -345,6 +355,14 @@ export default function ArtistManagePage() {
       setCollection("tracks", nextTracks);
       setCollection("albums", nextAlbums);
 
+      createdTracks.forEach(track => {
+        createEarlyAccessNotifications(
+          artist.id,
+          track.title,
+          track.id
+        );
+      });
+
       formElement.reset();
       setAlbumTracks([
         {
@@ -361,9 +379,6 @@ export default function ArtistManagePage() {
       return;
     }
     
-    // =========================
-    // NEW SINGLE
-    // =========================
     const title = String(form.get('title'));
     const genre = String(form.get('genre'));
     const lyrics = String(form.get('lyrics'));
@@ -407,6 +422,12 @@ export default function ArtistManagePage() {
 
     setTracks(nextTracks);
     setCollection('tracks', nextTracks);
+
+    createEarlyAccessNotifications(
+      artist.id,
+      track.title,
+      track.id
+    );
 
     formElement.reset();
     setEditingTrack(null);
@@ -492,7 +513,6 @@ export default function ArtistManagePage() {
             </div>
 
             {releaseType === 'single' ? (
-              // Single form
               <>
                 <div className="form-row">
                   <label className="label">Track title</label>
@@ -560,7 +580,6 @@ export default function ArtistManagePage() {
                 </div>
               </>
             ) : (
-              // Album form
               <>
                 <div className="form-row">
                   <label className="label">Genre</label>

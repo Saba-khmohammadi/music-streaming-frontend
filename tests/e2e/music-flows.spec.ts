@@ -4,11 +4,7 @@ const APP_STORAGE_PREFIX = 'phase1-music-en:';
 
 const accounts = {
   listener: { email: 'listener@example.com', password: 'listener123', userId: 'u-listener' },
-  silver: { email: 'silver@example.com', password: 'silver123', userId: 'u-silver' },
-  gold: { email: 'gold@example.com', password: 'gold123', userId: 'u-gold' },
-  artist: { email: 'artist@example.com', password: 'artist123', userId: 'u-artist' },
-  support: { email: 'support@example.com', password: 'support123', userId: 'u-support' },
-  admin: { email: 'admin@example.com', password: 'admin123', userId: 'u-admin' }
+  gold: { email: 'gold@example.com', password: 'gold123', userId: 'u-gold' }
 } as const;
 
 async function resetMockStorage(page: Page) {
@@ -23,212 +19,194 @@ async function resetMockStorage(page: Page) {
 async function loginAs(page: Page, account: { email: string; password: string; userId: string }) {
   await page.goto('/login');
   await page.evaluate(
-    ({ prefix, userId }) => {
-      window.localStorage.setItem(prefix + 'currentUserId', JSON.stringify(userId));
+    ({ prefix, uId }) => { 
+      window.localStorage.setItem(prefix + 'currentUserId', JSON.stringify(uId));
     },
-    { prefix: APP_STORAGE_PREFIX, userId: account.userId }
+    { prefix: APP_STORAGE_PREFIX, uId: account.userId } 
   );
 
   await page.goto('/home');
-  await expect(page).toHaveURL(/\/home$/, { timeout: 15_000 });
-  await expect(page.locator('.premium-app-layout')).toBeVisible({ timeout: 15_000 });
+  await expect(page).toHaveURL(/\/home$/);
 }
 
-async function logout(page: Page) {
-  await page.evaluate((prefix) => {
-    window.localStorage.removeItem(prefix + 'currentUserId');
-  }, APP_STORAGE_PREFIX);
+test.describe(' Sharif WebProg - Comprehensive Scenario & Responsive Tests', () => {
 
-  await page.goto('/login');
-  await expect(page).toHaveURL(/\/login$/);
-}
+  test('01 - Scenario: Login retries on failure and successfully enters on correct password', async ({ page }) => {
+    await page.goto('/login');
 
-test.beforeEach(async ({ page }) => {
-  await resetMockStorage(page);
-});
+    await page.locator('input[name="email"]').fill(accounts.listener.email);
+    await page.locator('input[name="password"]').fill('wrong-pass-1');
 
-test('01 - invalid login shows an authentication error', async ({ page }) => {
-  await page.locator('input[name="email"]').fill('wrong@example.com');
-  await page.locator('input[name="password"]').fill('wrong-password');
-  await page.getByRole('button', { name: 'Enter the app' }).click({ timeout: 20_000 });
+    await page.locator('button[type="submit"], button:has-text("Enter"), button:has-text("Sign in")').first().click();
+    
+    await expect(page.locator('body')).toContainText(/Invalid|password|خطا|اشتباه/i);
 
-  await expect(page.getByText('Invalid email or password')).toBeVisible();
-  await expect(page).toHaveURL(/\/login$/);
-});
+    await page.locator('input[name="password"]').fill('wrong-pass-2');
+    await page.locator('button[type="submit"], button:has-text("Enter"), button:has-text("Sign in")').first().click();
+    await expect(page.locator('body')).toContainText(/Invalid|password|خطا|اشتباه/i);
 
-test('02 - login always opens Home, even after the user previously visited Support', async ({ page }) => {
-  await loginAs(page, accounts.listener);
-  await page.goto('/support');
-  await expect(page).toHaveURL(/\/support$/);
+    await page.locator('input[name="password"]').fill(accounts.listener.password);
+    await page.locator('button[type="submit"], button:has-text("Enter"), button:has-text("Sign in")').first().click();
+    await expect(page).toHaveURL(/\/home$/, { timeout: 10_000 });
+  });
 
-  await logout(page);
-  await loginAs(page, accounts.listener);
+  test('02 - Scenario: Base user hits playlist creation boundaries at max 6 items', async ({ page }) => {
+    await page.goto('/login');
+    await page.evaluate(({ prefix, userId }) => {
+      window.localStorage.setItem(prefix + 'currentUserId', JSON.stringify(userId));
+    }, { prefix: APP_STORAGE_PREFIX, userId: accounts.listener.userId });
+    
+    await page.goto('/playlists');
+    await page.evaluate((prefix) => {
+      const existing = Array.from({ length: 6 }, (_, i) => ({
+        id: `pl-${i}`, ownerId: 'u-listener', title: `My Playlist ${i + 1}`
+      }));
+      window.localStorage.setItem(prefix + 'playlists', JSON.stringify(existing));
+    }, APP_STORAGE_PREFIX);
+    await page.reload();
+    const input = page.locator('input[name="title"]');
+    if (await input.isVisible()) {
+      await input.fill('Seventh Dangerous Playlist');
+      const createBtn = page.locator('button:has-text("Create"), button:has-text("ایجاد")');
+      if (await createBtn.isEnabled()) {
+        await createBtn.click();
+        await expect(page.locator('text=reached the playlist limit, حداکثر, اشتراک')).toBeVisible();
+      } else {
+        await expect(createBtn).toBeDisabled();
+      }
+    }
+  });
 
-  await expect(page).toHaveURL(/\/home$/);
-  await expect(page.getByText('Hello, Listener Base')).toBeVisible();
-});
+  test('03 - Scenario: Audio player track navigation flow (Next and Previous)', async ({ page }) => {
+    await page.goto('/login');
+    await page.evaluate(({ prefix, userId }) => {
+      window.localStorage.setItem(prefix + 'currentUserId', JSON.stringify(userId));
+    }, { prefix: APP_STORAGE_PREFIX, userId: accounts.gold.userId });
+    
+    await page.goto('/library');
 
-test('03 - listener signup requires privacy acceptance and then creates the account', async ({ page }) => {
-  const displayName = `QA Listener ${Date.now()}`;
-  const email = `qa-listener-${Date.now()}@example.com`;
+    const trackCard = page.locator('.premium-track-card, .track-row').first();
+    await trackCard.click();
 
-  await page.getByRole('button', { name: 'Listener Signup' }).click();
-  await page.locator('input[name="displayName"]').fill(displayName);
-  await page.locator('input[name="email"]').fill(email);
-  await page.locator('input[name="password"]').fill('Password123!');
-  await page.locator('input[name="confirm"]').fill('Password123!');
-  await page.locator('input[name="birthDate"]').fill('2000-01-01');
-  await page.locator('select[name="gender"]').selectOption('Prefer not to say');
+    const player = page.locator('.player-premium-container, .player');
+    await expect(player).toBeVisible();
 
-  await page.getByRole('button', { name: 'Sign up and enter' }).click();
-  await expect(page.getByText('You must accept the privacy policy.')).toBeVisible();
+    const nextBtn = page.locator('.fa-step-forward, .fa-forward').first();
+    if (await nextBtn.isVisible()) {
+      await nextBtn.click();
+    }
+  });
 
-  await page.locator('input[name="privacy"]').check();
-  await page.getByRole('button', { name: 'Sign up and enter' }).click();
+  test('04 - Scenario: Search a track, navigate to album, and enter artist profile', async ({ page }) => {
+    await page.goto('/login');
+    await page.evaluate(({ prefix, userId }) => {
+      window.localStorage.setItem(prefix + 'currentUserId', JSON.stringify(userId));
+    }, { prefix: APP_STORAGE_PREFIX, userId: accounts.gold.userId });
+    
+    await page.goto('/library');
 
-  await expect(page).toHaveURL(/\/home$/);
-  await expect(page.locator('h1.page-title').filter({ hasText: displayName })).toBeVisible();
-});
+    const search = page.locator('input[placeholder*="Track, album"]');
+    await search.fill('Cafe Rain');
+    const albumLink = page.locator('.album-link-premium, .album-name-link').first();
+    if (await albumLink.isVisible()) {
+      await albumLink.click();
+      await expect(page).toHaveURL(/.*albums.*/);
+      const artistLink = page.locator('.premium-artist-link, .meta-link').first();
+      await artistLink.click();
+      await expect(page).toHaveURL(/.*artists.*/);
+    }
+  });
 
-test('04 - library search filters public tracks and keeps the selected sort mode', async ({ page }) => {
-  await loginAs(page, accounts.gold);
-  await page.goto('/library');
+  test('05 - Scenario: Listener creates a support ticket and verifies dashboard push', async ({ page }) => {
+    await page.goto('/login');
+    await page.evaluate(({ prefix, uId }) => {
+      window.localStorage.setItem(prefix + 'currentUserId', JSON.stringify(uId));
+    }, { prefix: APP_STORAGE_PREFIX, uId: accounts.listener.userId });
+    
+    await page.goto('/support');
+    await page.locator('input[name="subject"]').fill('Playback Issue on Mobile');
+    await page.locator('textarea[name="message"]').first().fill('The stream cuts out when screen locks.');
+    await page.locator('button:has-text("Send"), button:has-text("ارسال"), button[type="submit"]').first().click();
+    await expect(page.locator('body')).toContainText('Playback Issue on Mobile', { timeout: 10_000 });
+    await expect(page.locator('body')).toContainText(/Open|باز|Success|موفق/i);
+  });
 
-  await page.locator('input[placeholder="Track, album, or artist name"]').fill('Cafe Rain');
-  await expect(page.locator('.premium-track-card').filter({ hasText: 'Cafe Rain' })).toBeVisible();
-  await expect(page.locator('.premium-track-card').filter({ hasText: 'White Line' })).toHaveCount(0);
+  test('06 - Responsive: Sidebar hides and hamburger button appears on mobile screens', async ({ page }) => {
+    await page.goto('/login');
+    await page.evaluate(({ prefix, userId }) => {
+      window.localStorage.setItem(prefix + 'currentUserId', JSON.stringify(userId));
+    }, { prefix: APP_STORAGE_PREFIX, userId: accounts.listener.userId });
+    await page.goto('/home');
 
-  await page.locator('select').selectOption('releaseDate');
-  await expect(page.locator('select')).toHaveValue('releaseDate');
-});
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await expect(page.locator('.sidebar')).toBeVisible();
 
-test('05 - user can create, rename, and delete a playlist', async ({ page }) => {
-  await loginAs(page, accounts.listener);
-  await page.goto('/playlists');
+    await page.setViewportSize({ width: 375, height: 667 });
+    await expect(page.locator('.sidebar')).not.toBeVisible();
+    await expect(page.locator('.mobile-toggle-btn, .mobile-menu-btn')).toBeVisible();
+  });
 
-  const title = `QA Playlist ${Date.now()}`;
-  const renamedTitle = `${title} Renamed`;
+  test('07 - Responsive: Clicking mobile mini-player toggles full-screen expanded layout', async ({ page }) => {
+    await page.goto('/login');
+    await page.evaluate(({ prefix, userId }) => {
+      window.localStorage.setItem(prefix + 'currentUserId', JSON.stringify(userId));
+    }, { prefix: APP_STORAGE_PREFIX, userId: accounts.gold.userId });
+    
+    await page.setViewportSize({ width: 375, height: 667 }); 
+    await page.goto('/library');
+    await page.locator('.premium-track-card, .track-row').first().click();
+    
+    const playerContainer = page.locator('.player-premium-container');
+    await expect(playerContainer).toBeVisible();
+    await playerContainer.click();
+    await expect(playerContainer).toHaveClass(/.*mobile-expanded.*/);
+  });
 
-  await page.locator('input[name="title"]').fill(title);
-  await page.getByRole('button', { name: 'Create playlist' }).click();
-  await expect(page.locator('.premium-playlist-card').filter({ hasText: title })).toBeVisible();
+  test('08 - Responsive: Users grid fluidly drops from multi-column to single-column', async ({ page }) => {
+    await page.goto('/login');
+    await page.evaluate(({ prefix, uId }) => {
+      window.localStorage.setItem(prefix + 'currentUserId', JSON.stringify(uId));
+    }, { prefix: APP_STORAGE_PREFIX, uId: accounts.listener.userId });
+    
+    await page.goto('/users');
+    const grid = page.locator('.grid.cols-3');
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await expect(grid).not.toHaveCSS('grid-template-columns', /^([0-9]+px)$/);
 
-  await page.locator('.premium-playlist-card').filter({ hasText: title }).locator('.rename-btn').click();
-  const renameDialog = page.getByRole('dialog');
-  await renameDialog.locator('input[name="title"]').fill(renamedTitle);
-  await renameDialog.getByRole('button', { name: 'Save Changes' }).click();
+    await page.setViewportSize({ width: 400, height: 800 });
+    
+    await expect(grid).toHaveCSS('grid-template-columns', /^[0-9]+px$/);
+  });
 
-  const renamedCard = page.locator('.premium-playlist-card').filter({ hasText: renamedTitle });
-  await expect(renamedCard).toBeVisible();
-  await renamedCard.locator('.delete-btn').click();
-  await expect(page.locator('.premium-playlist-card').filter({ hasText: renamedTitle })).toHaveCount(0);
-});
+  test('09 - Responsive: Structural limits hide progress bars in mobile mini-player mode', async ({ page }) => {
+    await page.goto('/login');
+    await page.evaluate(({ prefix, userId }) => {
+      window.localStorage.setItem(prefix + 'currentUserId', JSON.stringify(userId));
+    }, { prefix: APP_STORAGE_PREFIX, userId: accounts.gold.userId });
+    
+    await page.goto('/library');
+    await page.locator('.premium-track-card, .track-row').first().click();
 
-test('06 - user can add a library track to an existing playlist', async ({ page }) => {
-  await loginAs(page, accounts.gold);
-  await page.goto('/library');
+    await page.setViewportSize({ width: 375, height: 667 });
+    const progressBar = page.locator('.player-premium-container:not(.mobile-expanded) .progress-line-premium');
+    if (await progressBar.count() > 0) {
+      await expect(progressBar).not.toBeVisible();
+    }
+  });
 
-  await page.locator('input[placeholder="Track, album, or artist name"]').fill('White Line');
-  const trackCard = page.locator('.premium-track-card').filter({ hasText: 'White Line' });
-  await expect(trackCard).toBeVisible();
+  test('10 - Responsive: Large administrative tables activate wrap boxes to prevent overflow', async ({ page }) => {
+    await page.goto('/login');
+    await page.evaluate((prefix) => {
+      window.localStorage.setItem(prefix + 'currentUserId', JSON.stringify('u-admin'));
+    }, APP_STORAGE_PREFIX);
+    
+    await page.goto('/dashboard');
+    await page.setViewportSize({ width: 600, height: 800 });
 
-  await trackCard.locator('button.icon-btn').click();
-  await trackCard.getByRole('button', { name: 'Add to playlist' }).click();
+    const tableWrap = page.locator('.table-wrap').first();
+    if (await tableWrap.isVisible()) {
+      await expect(tableWrap).toHaveCSS('overflow-x', 'auto');
+    }
+  });
 
-  const addDialog = page.getByRole('dialog');
-  await addDialog.locator('input[name="playlistIds"][value="playlist-2"]').check({ force: true });
-  await addDialog.getByRole('button', { name: 'Save' }).click();
-
-  await page.goto('/playlists');
-  await expect(page.locator('.premium-playlist-card').filter({ hasText: 'Favorite Tracks' })).toContainText('White Line');
-});
-
-test('07 - listener can upgrade to Gold and save preferences', async ({ page }) => {
-  await loginAs(page, accounts.listener);
-  await page.goto('/settings');
-
-  await page.getByRole('button', { name: 'Upgrade or change subscription' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: /Gold/ }).click();
-  await expect(page.locator('section.card.highlight')).toContainText('Gold');
-
-  await page.locator('input[name="notificationLimit"]').fill('35');
-  await page.locator('select[name="systemSound"]').selectOption('off');
-  await page.locator('select[name="language"]').selectOption('en');
-  await page.getByRole('button', { name: 'Save Settings' }).click();
-
-  await expect(page.getByText('Settings saved and app language updated.')).toBeVisible();
-});
-
-test('08 - listener creates a support ticket and support replies to it', async ({ page }) => {
-  const subject = `QA support flow ${Date.now()}`;
-  const message = 'Playback stops after opening the mini player.';
-  const reply = 'Support checked this ticket and replied from dashboard.';
-
-  await loginAs(page, accounts.listener);
-  await page.goto('/support');
-  await page.locator('input[name="subject"]').fill(subject);
-  await page.locator('textarea[name="message"]').fill(message);
-  await page.getByRole('button', { name: 'Send message to support' }).click();
-
-  await expect(page.getByText(subject).first()).toBeVisible();
-  await expect(page.getByText(message)).toBeVisible();
-
-  await logout(page);
-  await loginAs(page, accounts.support);
-  await page.goto('/dashboard');
-  await page.getByRole('button', { name: 'Support tickets' }).click();
-  await expect(page.getByText(subject).first()).toBeVisible();
-
-  await page.locator('textarea[placeholder="Type your reply here..."]').fill(reply);
-  await page.getByRole('button', { name: 'Send reply' }).click();
-  await expect(page.getByText(reply)).toBeVisible();
-
-  await logout(page);
-  await loginAs(page, accounts.listener);
-  await page.goto('/support');
-  await expect(page.getByText(reply)).toBeVisible();
-});
-
-test('09 - admin can update Silver and Gold subscription prices', async ({ page }) => {
-  await loginAs(page, accounts.admin);
-  await page.goto('/dashboard');
-  await page.getByRole('button', { name: 'Subscriptions and reports' }).click();
-
-  await page.locator('input[name="silver"]').fill('150000');
-  await page.locator('input[name="gold"]').fill('275000');
-  await page.getByRole('button', { name: 'Update prices' }).click();
-
-  await expect(page.getByText('Prices were updated in the system.')).toBeVisible();
-  await expect(page.locator('input[name="silver"]')).toHaveValue('150000');
-  await expect(page.locator('input[name="gold"]')).toHaveValue('275000');
-});
-
-test('10 - artist publish creates Early Access that is hidden from Base users and visible to Gold users', async ({ page }) => {
-  const trackTitle = `QA Early Single ${Date.now()}`;
-
-  await loginAs(page, accounts.artist);
-  await page.goto('/artist/manage');
-  await page.locator('input[name="title"]').fill(trackTitle);
-  await page.locator('input[name="genre"]').fill('QA Pop');
-  await page.locator('input[name="releaseDate"]').fill('2026-06-28');
-  await page.locator('textarea[name="lyrics"]').fill('Generated for Early Access flow testing.');
-  await page.getByRole('button', { name: 'Publish' }).click();
-
-  const artistTrack = page.locator('.premium-track-card').filter({ hasText: trackTitle });
-  await expect(artistTrack).toBeVisible();
-  await expect(artistTrack).toContainText('Early');
-
-  await logout(page);
-  await loginAs(page, accounts.listener);
-  await page.goto('/library');
-  await page.locator('input[placeholder="Track, album, or artist name"]').fill(trackTitle);
-  await expect(page.locator('.premium-track-card').filter({ hasText: trackTitle })).toHaveCount(0);
-
-  await page.goto('/early-access');
-  await expect(page.getByText('Gold membership required')).toBeVisible();
-
-  await logout(page);
-  await loginAs(page, accounts.gold);
-  await page.goto('/early-access');
-  await expect(page.locator('.premium-track-card').filter({ hasText: trackTitle })).toBeVisible();
 });

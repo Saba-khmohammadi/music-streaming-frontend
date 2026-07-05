@@ -40,10 +40,39 @@ const createEarlyAccessNotifications = (
     createdAt: new Date().toISOString()
   }));
 
-  setCollection("notifications", [
+  let nextNotifications = [
     ...notifications,
     ...newNotifications
-  ]);
+  ];
+
+  goldFollowers.forEach(user => {
+    const limit = user.preferences.notificationLimit;
+
+    const userNotifications = nextNotifications
+      .filter(n => n.userId === user.id)
+      .sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() -
+          new Date(a.createdAt).getTime()
+      );
+
+    if (userNotifications.length > limit) {
+      const removeIds = new Set(
+        userNotifications
+          .slice(limit)
+          .map(n => n.id)
+      );
+
+      nextNotifications = nextNotifications.filter(
+        n => !removeIds.has(n.id)
+      );
+    }
+  });
+
+  setCollection(
+    "notifications",
+    nextNotifications
+  );
 };
 
 export default function ArtistManagePage() {

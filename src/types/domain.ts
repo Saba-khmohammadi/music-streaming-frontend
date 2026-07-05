@@ -91,6 +91,7 @@ export interface Track {
   uniqueStreamerIds?: string[];
   earlyAccessNotified?: boolean; // برای Early Access (Gold users)
   releaseNotified?: boolean; // برای انتشار عمومی (Base & Silver users)
+  releaseNotifiedUserIds?: string[]; // ✅ لیست کاربرانی که نوتیف Release گرفتن
   lyrics?: string;
   genre: string;
   collaborators?: string[];

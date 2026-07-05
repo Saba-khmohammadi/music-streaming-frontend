@@ -1,3 +1,5 @@
+// src/app/artist/manage/page.tsx
+
 'use client';
 
 import { FormEvent, useEffect, useMemo, useState } from 'react';
@@ -11,9 +13,8 @@ import { getCollection, newId, setCollection } from '@/lib/storage';
 import { deleteStoredMedia, getMediaUrl, migrateTrackAudioToIndexedDb, saveMediaFile } from '@/lib/mediaStorage';
 import { formatCurrency, formatNumber } from '@/lib/format';
 import { createEarlyAccessMeta, syncExpiredEarlyAccess } from '@/lib/earlyAccess';
-import { canReceiveNotification } from "../../../lib/notifications";
+import { processReleaseNotifications } from '@/lib/releaseNotifications';
 import type { Album, Artist, Track, AppNotification, User } from '@/types/domain';
-
 const createEarlyAccessNotifications = (
   artistId: string,
   title: string,
@@ -119,7 +120,13 @@ export default function ArtistManagePage() {
     if (!mounted) return;
 
     const syncReleases = async () => {
+      // 1. Early Access sync
       const synced = syncExpiredEarlyAccess();
+
+      // 2. ✅ پردازش Release Notifications
+      processReleaseNotifications();
+
+      // 3. ذخیره و به‌روزرسانی state
       const migratedTracks = await migrateTrackAudioToIndexedDb(synced.tracks as Track[]);
 
       if (migratedTracks.changed) {
@@ -357,6 +364,7 @@ export default function ArtistManagePage() {
           releaseDateTime: trackReleaseDate,
           earlyAccessNotified: false,
           releaseNotified: false,
+          releaseNotifiedUserIds: [],
           ...earlyAccessMeta,
           listeners: 0,
           streams: 0
@@ -442,6 +450,7 @@ export default function ArtistManagePage() {
       releaseDateTime: releaseDate,
       earlyAccessNotified: false,
       releaseNotified: false,
+      releaseNotifiedUserIds: [],
       ...earlyAccessMeta,
       listeners: 0,
       streams: 0,

@@ -1,3 +1,5 @@
+// src/lib/systemSound.ts
+
 import type { UserPreferences } from '@/types/domain';
 
 export type SystemSound = UserPreferences['systemSound'];

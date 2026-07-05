@@ -7,6 +7,7 @@ export type RepeatMode = 'off' | 'all' | 'one';
 export type TicketStatus = 'open' | 'answered' | 'closed';
 export type NotificationRole = UserRole | 'all';
 
+
 export interface User {
   id: string;
   username: string;

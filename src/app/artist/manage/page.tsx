@@ -29,21 +29,52 @@ const createEarlyAccessNotifications = (
       user.followedArtistIds?.includes(artistId)
   );
 
-  const newNotifications: AppNotification[] = goldFollowers.map(user => ({
-    id: newId("notification"),
-    role: "listener",
-    userId: user.id,
-    title: "🔥 Early Access",
-    message: `"${title}" is now available in Early Access.`,
-    link: `/tracks/${trackId}`,
-    isRead: false,
-    createdAt: new Date().toISOString()
-  }));
+  const newNotifications: AppNotification[] = goldFollowers
+    .filter(canReceiveNotification)
+    .map(user => ({
+      id: newId("notification"),
+      role: "listener",
+      userId: user.id,
+      title: "🔥 Early Access",
+      message: `"${title}" is now available in Early Access.`,
+      link: `/tracks/${trackId}`,
+      isRead: false,
+      createdAt: new Date().toISOString()
+    }));
 
-  setCollection("notifications", [
+  let nextNotifications = [
     ...notifications,
     ...newNotifications
-  ]);
+  ];
+
+  goldFollowers.forEach(user => {
+    const limit = user.preferences.notificationLimit;
+
+    const userNotifications = nextNotifications
+      .filter(n => n.userId === user.id)
+      .sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() -
+          new Date(a.createdAt).getTime()
+      );
+
+    if (userNotifications.length > limit) {
+      const removeIds = new Set(
+        userNotifications
+          .slice(limit)
+          .map(n => n.id)
+      );
+
+      nextNotifications = nextNotifications.filter(
+        n => !removeIds.has(n.id)
+      );
+    }
+  });
+
+  setCollection(
+    "notifications",
+    nextNotifications
+  );
 };
 
 export default function ArtistManagePage() {
@@ -427,7 +458,7 @@ export default function ArtistManagePage() {
       genre,
       collaborators,
     };
-
+      
     const nextTracks = [...tracks, track];
 
     setTracks(nextTracks);

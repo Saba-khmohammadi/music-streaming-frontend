@@ -1,7 +1,7 @@
 import type { Album, Track, User } from '@/types/domain';
 import { getCollection, setCollection } from '@/lib/storage';
 
-export const EARLY_ACCESS_DURATION_MS = 2 * 60 * 1000;
+export const EARLY_ACCESS_DURATION_MS = 30 * 1000;
 
 type EarlyAccessItem = {
   isEarlyAccess?: boolean;

@@ -8,7 +8,7 @@ import { navItemsForRole } from '@/lib/rules';
 import { getCollection } from '@/lib/storage';
 import { syncExpiredEarlyAccess } from '@/lib/earlyAccess';
 import { processReleaseNotifications } from '@/lib/releaseNotifications';
-import { playSystemSound } from '@/lib/systemSound';
+import { playSystemSound, registerSystemSoundUnlock } from '@/lib/systemSound';
 import type { AppNotification, User } from '@/types/domain';
 import MiniPlayer from './MiniPlayer';
 import RequireAuth from './RequireAuth';
@@ -38,6 +38,8 @@ function Shell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!currentUser) return;
+
+    registerSystemSoundUnlock();
 
     const syncReleasesAndNotifications = () => {
       syncExpiredEarlyAccess();

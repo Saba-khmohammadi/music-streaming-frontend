@@ -4,12 +4,19 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { displayRoleLabel, displaySubscriptionLabel, navItemsForRole } from '@/lib/rules';
+import { navItemsForRole } from '@/lib/rules';
 import { getCollection } from '@/lib/storage';
+import { syncExpiredEarlyAccess } from '@/lib/earlyAccess';
+import { processReleaseNotifications } from '@/lib/releaseNotifications';
 import { playSystemSound } from '@/lib/systemSound';
-import type { AppNotification } from '@/types/domain';
+import type { AppNotification, User } from '@/types/domain';
 import MiniPlayer from './MiniPlayer';
 import RequireAuth from './RequireAuth';
+
+const isNotificationVisibleForUser = (item: AppNotification, user: User) => {
+  if (item.userId) return item.userId === user.id;
+  return item.role === 'all' || item.role === user.role;
+};
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
@@ -32,10 +39,15 @@ function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!currentUser) return;
 
+    const syncReleasesAndNotifications = () => {
+      syncExpiredEarlyAccess();
+      processReleaseNotifications();
+    };
+
     const getVisibleUnreadIds = (items: AppNotification[]) =>
       new Set(
         items
-          .filter((item) => item.role === currentUser.role || item.role === 'all' || item.userId === currentUser.id)
+          .filter((item) => isNotificationVisibleForUser(item, currentUser))
           .filter((item) => !item.isRead)
           .map((item) => item.id),
       );
@@ -61,13 +73,18 @@ function Shell({ children }: { children: React.ReactNode }) {
     };
 
     window.addEventListener('storage-update', handleNotificationUpdate);
-    return () => window.removeEventListener('storage-update', handleNotificationUpdate);
+    syncReleasesAndNotifications();
+    const releaseTimer = window.setInterval(syncReleasesAndNotifications, 1000);
+
+    return () => {
+      window.clearInterval(releaseTimer);
+      window.removeEventListener('storage-update', handleNotificationUpdate);
+    };
   }, [currentUser?.id, currentUser?.role, currentUser?.preferences.systemSound]);
 
   if (!currentUser) return null;
 
-  const isVisibleNotification = (item: AppNotification) =>
-    item.role === currentUser.role || item.role === 'all' || item.userId === currentUser.id;
+  const isVisibleNotification = (item: AppNotification) => isNotificationVisibleForUser(item, currentUser);
 
   const unreadNotifications = notifications.some((item) => !item.isRead && isVisibleNotification(item));
   const language = currentUser.preferences.language;

@@ -13,6 +13,7 @@ import { getCollection, newId, setCollection } from '@/lib/storage';
 import { deleteStoredMedia, getMediaUrl, migrateTrackAudioToIndexedDb, saveMediaFile } from '@/lib/mediaStorage';
 import { formatCurrency, formatNumber } from '@/lib/format';
 import { createEarlyAccessMeta, syncExpiredEarlyAccess } from '@/lib/earlyAccess';
+import { canReceiveNotification, registerNotification } from '@/lib/notifications';
 import { processReleaseNotifications } from '@/lib/releaseNotifications';
 import type { Album, Artist, Track, AppNotification, User } from '@/types/domain';
 const createEarlyAccessNotifications = (
@@ -31,16 +32,20 @@ const createEarlyAccessNotifications = (
 
   const newNotifications: AppNotification[] = goldFollowers
     .filter(canReceiveNotification)
-    .map(user => ({
-      id: newId("notification"),
-      role: "listener",
-      userId: user.id,
-      title: "🔥 Early Access",
-      message: `"${title}" is now available in Early Access.`,
-      link: `/tracks/${trackId}`,
-      isRead: false,
-      createdAt: new Date().toISOString()
-    }));
+    .map((user) => {
+      registerNotification(user.id);
+
+      return {
+        id: newId("notification"),
+        role: "listener" as const,
+        userId: user.id,
+        title: "🔥 Early Access",
+        message: `"${title}" is now available in Early Access.`,
+        link: `/tracks/${trackId}`,
+        isRead: false,
+        createdAt: new Date().toISOString()
+      };
+    });
 
   let nextNotifications = [
     ...notifications,

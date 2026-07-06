@@ -1,9 +1,7 @@
 import type { Album, Track, User } from '@/types/domain';
 import { getCollection, setCollection } from '@/lib/storage';
-import { newId } from "@/lib/storage";
-import type { AppNotification } from "@/types/domain";
 
-export const EARLY_ACCESS_DURATION_MS = 2 * 60 * 1000;
+export const EARLY_ACCESS_DURATION_MS = 30 * 1000;
 
 type EarlyAccessItem = {
   isEarlyAccess?: boolean;
@@ -60,9 +58,6 @@ export const expireEarlyAccessItems = <T extends EarlyAccessItem>(items: T[], no
 export const syncExpiredEarlyAccess = (now = Date.now()) => {
   const tracks = getCollection('tracks') as Track[];
   const albums = getCollection('albums') as Album[];
-  const users = getCollection("users") as User[];
-  const notifications = getCollection("notifications") as AppNotification[];
-
   const nextTracks = expireEarlyAccessItems(tracks, now);
   const nextAlbums = expireEarlyAccessItems(albums, now);
 

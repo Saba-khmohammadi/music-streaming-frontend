@@ -1,18 +1,38 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import AppShell from '@/components/AppShell';
 import EmptyState from '@/components/EmptyState';
 import PageHeader from '@/components/PageHeader';
 import { useAuth } from '@/context/AuthContext';
 import { getCollection, setCollection } from '@/lib/storage';
+import { syncExpiredEarlyAccess } from '@/lib/earlyAccess';
+import { processReleaseNotifications } from '@/lib/releaseNotifications';
 import { formatDate } from '@/lib/format';
 import type { AppNotification } from '@/types/domain';
 
 export default function NotificationsPage() {
   const { currentUser } = useAuth();
   const [notifications, setNotifications] = useState<AppNotification[]>(getCollection('notifications'));
+
+  useEffect(() => {
+    const syncAndRefresh = () => {
+      syncExpiredEarlyAccess();
+      processReleaseNotifications();
+      setNotifications(getCollection('notifications') as AppNotification[]);
+    };
+
+    const handleNotificationUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<{ key?: string }>).detail;
+      if (detail?.key && detail.key !== 'notifications' && detail.key !== 'reset') return;
+      setNotifications(getCollection('notifications') as AppNotification[]);
+    };
+
+    window.addEventListener('storage-update', handleNotificationUpdate);
+    syncAndRefresh();
+    return () => window.removeEventListener('storage-update', handleNotificationUpdate);
+  }, []);
   
   if (!currentUser) return <AppShell><div /></AppShell>;
 

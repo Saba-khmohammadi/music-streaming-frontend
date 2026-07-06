@@ -1,97 +1,101 @@
 // src/lib/releaseNotifications.ts
 
-import { getCollection, setCollection, newId } from "@/lib/storage"; // ✅ این خط رو اضافه کن
 import { isEarlyAccessActive } from "@/lib/earlyAccess";
 import { canReceiveNotification, registerNotification } from "@/lib/notifications";
-import type { Track, User, AppNotification } from "@/types/domain";
+import { getCollection, newId, setCollection } from "@/lib/storage";
+import type { AppNotification, Artist, Track, User } from "@/types/domain";
 
-export const processReleaseNotifications = () => {
+const PUBLIC_RELEASE_TITLE = "🎵 New Release";
+
+const notificationKey = (userId: string | undefined, link: string | undefined) => `${userId ?? ""}-${link ?? ""}`;
+
+const isPublicReleaseTarget = (track: Track, now: number) => {
+  // Only tracks that passed through Early Access should create this delayed public notification.
+  // This prevents old seed/mock public tracks from creating notifications on every app load.
+  if (!track.earlyAccessStartedAt) return false;
+  return !isEarlyAccessActive(track, now);
+};
+
+export const processReleaseNotifications = (now = Date.now()) => {
   const users = getCollection("users") as User[];
+  const artists = getCollection("artists") as Artist[];
   const notifications = getCollection("notifications") as AppNotification[];
   const tracks = getCollection("tracks") as Track[];
 
-  // کلیدهای موجود برای جلوگیری از duplicate
   const existingKeys = new Set(
     notifications
-      .filter(n => n.title === "🎵 New Release")
-      .map(n => `${n.userId}-${n.link}`)
+      .filter((notification) => notification.title === PUBLIC_RELEASE_TITLE)
+      .map((notification) => notificationKey(notification.userId, notification.link)),
   );
 
   const newNotifications: AppNotification[] = [];
   let tracksChanged = false;
 
-  const nextTracks = tracks.map(track => {
-    // بررسی کنید که آیا ترک عمومی شده
-    const isPublic = !isEarlyAccessActive(track);
+  const nextTracks = tracks.map((track) => {
+    if (!isPublicReleaseTarget(track, now)) return track;
 
-    // اگر Early Access فعاله، هنوز وقت انتشار عمومی نرسیده
-    if (!isPublic) return track;
-
-    // ✅ لیست کاربرانی که قبلاً نوتیف گرفتن
     const alreadyNotified = new Set(track.releaseNotifiedUserIds ?? []);
 
-    // ✅ همه کاربرانی که هنرمند رو فالو دارن
-    const followers = users.filter(user =>
-      Array.isArray(user.followedArtistIds) &&
-      user.followedArtistIds.includes(track.artistId)
+    const publicFollowers = users.filter(
+      (user) =>
+        user.role === "listener" &&
+        (user.subscription === "base" || user.subscription === "silver") &&
+        Array.isArray(user.followedArtistIds) &&
+        user.followedArtistIds.includes(track.artistId),
     );
 
-    let hasNewNotifications = false;
+    let hasTrackUpdate = false;
+    const artist = artists.find((item) => item.id === track.artistId);
 
-    followers.forEach(user => {
-      // اگر کاربر قبلاً نوتیف گرفته، رد کن
+    publicFollowers.forEach((user) => {
       if (alreadyNotified.has(user.id)) return;
 
-      // بررسی محدودیت روزانه
+      const key = notificationKey(user.id, `/tracks/${track.id}`);
+
+      // If the notification already exists, still persist the user id on the track
+      // so the same user is not checked again on every interval.
+      if (existingKeys.has(key)) {
+        alreadyNotified.add(user.id);
+        hasTrackUpdate = true;
+        return;
+      }
+
       if (!canReceiveNotification(user)) return;
 
-      const key = `${user.id}-/tracks/${track.id}`;
-      if (existingKeys.has(key)) return;
+      const details = [
+        artist?.name ? `Artist: ${artist.name}` : null,
+        track.genre ? `Genre: ${track.genre}` : null,
+      ].filter(Boolean);
 
       existingKeys.add(key);
+      alreadyNotified.add(user.id);
+      registerNotification(user.id);
+      hasTrackUpdate = true;
 
       newNotifications.push({
         id: newId("notification"),
         role: "listener",
         userId: user.id,
-        title: "🎵 New Release",
-        message: `"${track.title}" is now available.`,
+        title: PUBLIC_RELEASE_TITLE,
+        message: `"${track.title}" is now available.${details.length ? ` ${details.join(" | ")}` : ""}`,
         link: `/tracks/${track.id}`,
         isRead: false,
-        createdAt: new Date().toISOString()
+        createdAt: new Date(now).toISOString(),
       });
-
-      alreadyNotified.add(user.id);
-      registerNotification(user.id);
-      hasNewNotifications = true;
     });
 
-    // اگر نوتیف جدیدی ارسال شده، track رو آپدیت کن
-    if (hasNewNotifications) {
-      tracksChanged = true;
-      return {
-        ...track,
-        releaseNotified: true,
-        releaseNotifiedUserIds: Array.from(alreadyNotified)
-      };
-    }
+    const shouldFinalizeTrack = track.isEarlyAccess || !track.releaseNotified || hasTrackUpdate;
 
-    // اگر track قبلاً منتشر شده و همه کاربران نوتیف گرفتن، برگردون
-    if (track.releaseNotified) {
-      return track;
-    }
+    if (!shouldFinalizeTrack) return track;
 
-    // اگر track منتشر شده ولی هیچ فالوئری نداشت، باز هم mark کن که منتشر شده
-    if (isPublic && followers.length === 0) {
-      tracksChanged = true;
-      return {
-        ...track,
-        releaseNotified: true,
-        releaseNotifiedUserIds: []
-      };
-    }
+    tracksChanged = true;
 
-    return track;
+    return {
+      ...track,
+      isEarlyAccess: false,
+      releaseNotified: publicFollowers.length === 0 || publicFollowers.every((user) => alreadyNotified.has(user.id)),
+      releaseNotifiedUserIds: Array.from(alreadyNotified),
+    };
   });
 
   if (tracksChanged) {
@@ -99,9 +103,11 @@ export const processReleaseNotifications = () => {
   }
 
   if (newNotifications.length > 0) {
-    setCollection("notifications", [
-      ...notifications,
-      ...newNotifications
-    ]);
+    setCollection("notifications", [...notifications, ...newNotifications]);
   }
+
+  return {
+    tracks: nextTracks,
+    notificationsCreated: newNotifications.length,
+  };
 };

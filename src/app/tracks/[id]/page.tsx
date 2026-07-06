@@ -56,7 +56,7 @@ export default function TrackPage({
         />
 
         <div className="premium-upgrade-card">
-          <h2>This track isn't public yet.</h2>
+          <h2>This track isn&apos;t public yet.</h2>
           <p>
             Upgrade to Gold or wait until the Early Access period ends.
           </p>

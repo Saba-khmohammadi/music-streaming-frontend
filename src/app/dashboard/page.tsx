@@ -347,6 +347,11 @@ export default function DashboardPage() {
   const safeSection = availableSections.some((section) => section.id === activeSection) ? activeSection : 'verification';
   const pendingArtists = artists.filter((artist) => artist.status === 'pending');
   const selectedArtist = artists.find((artist) => artist.id === selectedArtistId) ?? pendingArtists[0];
+  const selectedArtistSamples: ArtistSampleWork[] = selectedArtist
+    ? selectedArtist.sampleWorkFiles?.length
+      ? selectedArtist.sampleWorkFiles
+      : selectedArtist.sampleWorks.map((name): ArtistSampleWork => ({ name }))
+    : [];
   const selectedTicket = tickets.find((ticket) => ticket.id === selectedTicketId) ?? tickets[0];
   const persistArtists = (next: Artist[]) => {
     setArtists(next);
@@ -555,8 +560,8 @@ export default function DashboardPage() {
                   </div>
                 
                   <div className="sample-list" style={{ display: 'grid', gap: '10px' }}>
-                    {(selectedArtist.sampleWorkFiles?.length ? selectedArtist.sampleWorkFiles : selectedArtist.sampleWorks.map((name) => ({ name }))).length ? (
-                      (selectedArtist.sampleWorkFiles?.length ? selectedArtist.sampleWorkFiles : selectedArtist.sampleWorks.map((name) => ({ name }))).map((sample) => (
+                    {selectedArtistSamples.length ? (
+                      selectedArtistSamples.map((sample) => (
                         <div className="sample-item" key={`${sample.name}-${sample.fileUrl ?? 'name-only'}`}>
                           <span style={{ fontSize: '14px', fontWeight: 500 }}>
                             <i className="fas fa-music" style={{ marginRight: '8px', opacity: 0.5 }}></i>

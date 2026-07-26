@@ -7,17 +7,14 @@ export default defineConfig({
   reporter: 'html',   
   
   use: {
-    baseURL: 'http://localhost:3000', 
+    baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3000', 
     screenshot: 'only-on-failure',   
   },
 
   projects: [
     {
-      name: 'Google Chrome',
-      use: { 
-        ...devices['Desktop Chrome'],
-        channel: 'chrome' 
-      },
+      name: 'Chromium',
+      use: { ...devices['Desktop Chrome'] },
     },
   ],
 });

@@ -10,19 +10,16 @@ export default function InstallPrompt() {
     window.addEventListener('beforeinstallprompt', (e: any) => {
       e.preventDefault();
       deferredPrompt = e;
-      console.log('رویداد نصب آماده است'); // این را در کنسول چک کنید
       button?.classList.remove('hidden');
     });
 
     button?.addEventListener('click', async () => {
-      console.log('دکمه کلیک شد', deferredPrompt); // اینجا چک کنید آیا null است یا نه
       if (!deferredPrompt) {
         alert('مرورگر هنوز اجازه نصب نداده است. شرایط لازم را چک کنید.');
         return;
       }
       deferredPrompt.prompt();
       const { outcome } = await deferredPrompt.userChoice;
-      console.log(`User response: ${outcome}`);
       deferredPrompt = null;
       button?.classList.add('hidden');
     });

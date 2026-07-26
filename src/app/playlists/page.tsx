@@ -1,58 +1,76 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import Link from 'next/link';
 import AppShell from '@/components/AppShell';
 import EmptyState from '@/components/EmptyState';
 import Modal from '@/components/Modal';
-import PageHeader from '@/components/PageHeader';
 import TrackCard from '@/components/TrackCard';
 import { useAuth } from '@/context/AuthContext';
 import { canCreatePlaylist, playlistLimit } from '@/lib/rules';
-import { getCollection, newId, setCollection } from '@/lib/storage';
+import { createPlaylist as createPlaylistApi, deletePlaylist as deletePlaylistApi, listPlaylists, removeTrack as removeTrackApi, renamePlaylist as renamePlaylistApi } from '@/lib/api/playlists';
+import { listTracks } from '@/lib/api/tracks';
 import { formatDate } from '@/lib/format';
 import type { Playlist, Track } from '@/types/domain';
 
 export default function PlaylistsPage() {
   const { currentUser } = useAuth();
-  const [playlists, setPlaylists] = useState<Playlist[]>(getCollection('playlists'));
+  const [playlists, setPlaylists] = useState<Playlist[]>([]);
+  const [tracks, setTracks] = useState<Track[]>([]);
   const [editing, setEditing] = useState<Playlist | null>(null);
-  const tracks = getCollection('tracks') as Track[];
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    void Promise.all([listPlaylists(), listTracks()])
+      .then(([nextPlaylists, nextTracks]) => { setPlaylists(nextPlaylists); setTracks(nextTracks); })
+      .catch((reason) => setError(reason instanceof Error ? reason.message : 'Could not load playlists.'));
+  }, []);
 
   if (!currentUser) return <AppShell><div /></AppShell>;
   const myPlaylists = playlists.filter((playlist) => playlist.ownerId === currentUser.id);
   const limit = playlistLimit(currentUser.subscription);
   const canCreate = canCreatePlaylist(currentUser.subscription, myPlaylists.length);
 
-  const persist = (next: Playlist[]) => {
-    setPlaylists(next);
-    setCollection('playlists', next);
-  };
-
-  const createPlaylist = (event: FormEvent<HTMLFormElement>) => {
+  const createPlaylist = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!canCreate) return;
     const form = new FormData(event.currentTarget);
-    const title = String(form.get('title'));
-    const coverUrl = `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"><defs><linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#7c3aed"/><stop offset="100%" stop-color="#22d3ee"/></linearGradient></defs><rect width="600" height="600" rx="120" fill="url(#grad)"/><text x="300" y="320" text-anchor="middle" font-size="70" font-family="system-ui, sans-serif" font-weight="bold" fill="white">${title.slice(0, 15)}</text></svg>`)}`;
-    persist([...playlists, { id: newId('playlist'), ownerId: currentUser.id, title, coverUrl, trackIds: [], updatedAt: new Date().toISOString() }]);
-    event.currentTarget.reset();
+    try {
+      const created = await createPlaylistApi(String(form.get('title')));
+      setPlaylists((items) => [...items, created]);
+      event.currentTarget.reset();
+      setError('');
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not create playlist.'); }
   };
 
-  const renamePlaylist = (event: FormEvent<HTMLFormElement>) => {
+  const renamePlaylist = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!editing) return;
     const form = new FormData(event.currentTarget);
-    persist(playlists.map((playlist) => playlist.id === editing.id ? { ...playlist, title: String(form.get('title')), updatedAt: new Date().toISOString() } : playlist));
-    setEditing(null);
+    try {
+      const updated = await renamePlaylistApi(editing.id, String(form.get('title')));
+      setPlaylists((items) => items.map((playlist) => playlist.id === updated.id ? updated : playlist));
+      setEditing(null);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not rename playlist.'); }
   };
 
-  const deletePlaylist = (id: string) => persist(playlists.filter((playlist) => playlist.id !== id));
-  const removeTrack = (playlistId: string, trackId: string) => persist(playlists.map((playlist) => playlist.id === playlistId ? { ...playlist, trackIds: playlist.trackIds.filter((id) => id !== trackId) } : playlist));
+  const deletePlaylist = async (id: string) => {
+    try {
+      await deletePlaylistApi(id);
+      setPlaylists((items) => items.filter((playlist) => playlist.id !== id));
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not delete playlist.'); }
+  };
+
+  const removeTrack = async (playlistId: string, trackId: string) => {
+    try {
+      const updated = await removeTrackApi(playlistId, trackId);
+      setPlaylists((items) => items.map((playlist) => playlist.id === updated.id ? updated : playlist));
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not remove track.'); }
+  };
 
   return (
     <AppShell>
-      
+      {error ? <div className="card" style={{ borderColor: 'rgba(239,68,68,.45)', marginBottom: 16 }}>{error}</div> : null}
 
       <section className="premium-playlist-creator-card">
         {!canCreate && (
@@ -65,17 +83,9 @@ export default function PlaylistsPage() {
         <form className="premium-form-grid" onSubmit={createPlaylist}>
           <div className="premium-input-wrapper">
             <label className="premium-label">New playlist name</label>
-            <input 
-              className="premium-glass-input" 
-              name="title" 
-              placeholder="" 
-              required 
-              disabled={!canCreate} 
-            />
+            <input className="premium-glass-input" name="title" placeholder="" required disabled={!canCreate} />
           </div>
-          <button className="premium-action-submit-btn" disabled={!canCreate}>
-            <i className="fas fa-plus"></i> 
-          </button>
+          <button className="premium-action-submit-btn" disabled={!canCreate}><i className="fas fa-plus"></i></button>
         </form>
       </section>
 
@@ -89,45 +99,23 @@ export default function PlaylistsPage() {
               <article className="premium-playlist-card" key={playlist.id}>
                 <div className="premium-playlist-hero">
                   <div className="premium-playlist-cover-container">
-                    <img src={playlist.coverUrl} alt={playlist.title} className="premium-playlist-img" />
+                    <img src={playlist.coverUrl || '/icons/icon-192.svg'} alt={playlist.title} className="premium-playlist-img" />
                   </div>
                   <div className="premium-playlist-details">
                     <h2 className="premium-playlist-title">{playlist.title}</h2>
-                    <p className="premium-playlist-meta">
-                      <i className="fas fa-music"></i> {playlistTracks.length} tracks 
-                      <span className="meta-dot">·</span> 
-                      <i className="fas fa-calendar-alt"></i> updated {formatDate(playlist.updatedAt)}
-                    </p>
+                    <p className="premium-playlist-meta"><i className="fas fa-music"></i> {playlistTracks.length} tracks <span className="meta-dot">·</span> <i className="fas fa-calendar-alt"></i> updated {formatDate(playlist.updatedAt)}</p>
                   </div>
                   <div className="premium-playlist-actions">
-                    <Link className="premium-row-btn add-track-btn" href={`/library?playlistId=${encodeURIComponent(playlist.id)}`} title="Add tracks">
-                      <i className="fas fa-plus"></i>
-                    </Link>
-                    <button className="premium-row-btn rename-btn" onClick={() => setEditing(playlist)} title="Rename">
-                      <i className="fas fa-edit"></i>
-                    </button>
-                    <button className="premium-row-btn delete-btn" onClick={() => deletePlaylist(playlist.id)} title="Delete">
-                      <i className="fas fa-trash-alt"></i>
-                    </button>
+                    <Link className="premium-row-btn add-track-btn" href={`/library?playlistId=${encodeURIComponent(playlist.id)}`} title="Add tracks"><i className="fas fa-plus"></i></Link>
+                    <button className="premium-row-btn rename-btn" onClick={() => setEditing(playlist)} title="Rename"><i className="fas fa-edit"></i></button>
+                    <button className="premium-row-btn delete-btn" onClick={() => void deletePlaylist(playlist.id)} title="Delete"><i className="fas fa-trash-alt"></i></button>
                   </div>
                 </div>
                 <div className="premium-playlist-tracks-zone">
                   {playlistTracks.length ? playlistTracks.map((track) => (
-                    <TrackCard 
-                      key={track.id} 
-                      track={track} 
-                      queueIds={playlistTracks.map((item) => item.id)} 
-                      action={
-                        <button className="premium-track-remove-btn" onClick={() => removeTrack(playlist.id, track.id)}>
-                          <i className="fas fa-minus-circle"></i> Remove
-                        </button>
-                      } 
-                    />
+                    <TrackCard key={track.id} track={track} queueIds={playlistTracks.map((item) => item.id)} action={<button className="premium-track-remove-btn" onClick={() => void removeTrack(playlist.id, track.id)}><i className="fas fa-minus-circle"></i> Remove</button>} />
                   )) : (
-                    <div className="premium-empty-inside">
-                      <i className="fas fa-compact-disc fa-spin"></i>
-                      <p>This playlist is still empty. Add tracks from the Albums and Singles page.</p>
-                    </div>
+                    <div className="premium-empty-inside"><i className="fas fa-compact-disc fa-spin"></i><p>This playlist is still empty. Add tracks from the Albums and Singles page.</p></div>
                   )}
                 </div>
               </article>
@@ -139,10 +127,7 @@ export default function PlaylistsPage() {
       {editing ? (
         <Modal title="Rename playlist" onClose={() => setEditing(null)}>
           <form className="premium-modal-form" onSubmit={renamePlaylist}>
-            <div className="premium-input-wrapper">
-              <label className="premium-label">New name</label>
-              <input className="premium-glass-input" name="title" defaultValue={editing.title} required />
-            </div>
+            <div className="premium-input-wrapper"><label className="premium-label">New name</label><input className="premium-glass-input" name="title" defaultValue={editing.title} required /></div>
             <button className="premium-action-submit-btn modal-btn">Save Changes</button>
           </form>
         </Modal>

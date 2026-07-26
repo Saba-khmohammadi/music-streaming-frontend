@@ -1,0 +1,6 @@
+services:
+  backend:
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.development
+      PAYMENT_GATEWAY: fake
+      SEED_DEMO: "true"

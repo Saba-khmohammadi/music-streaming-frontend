@@ -34,7 +34,9 @@ export default function ProfilePage() {
   const { currentUser, updateCurrentUser, users, artists } = useAuth();
   const [editOpen, setEditOpen] = useState(false);
   const [avatarPreview, setAvatarPreview] = useState("");
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarError, setAvatarError] = useState("");
+  const [saveError, setSaveError] = useState("");
 
   if (!currentUser)
     return (
@@ -71,6 +73,7 @@ export default function ProfilePage() {
     const file = event.target.files?.[0];
     setAvatarError("");
     setAvatarPreview("");
+    setAvatarFile(null);
     if (!file) return;
 
     if (!profileImageAllowed) {
@@ -87,6 +90,7 @@ export default function ProfilePage() {
       return;
     }
 
+    setAvatarFile(file);
     const reader = new FileReader();
     reader.onload = () => setAvatarPreview(String(reader.result));
     reader.onerror = () =>
@@ -94,22 +98,23 @@ export default function ProfilePage() {
     reader.readAsDataURL(file);
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-
+    setSaveError("");
     const form = new FormData(event.currentTarget);
-
-    const updatedUser = {
-      displayName: String(form.get("displayName")),
-      birthDate: String(form.get("birthDate")),
-      gender: String(form.get("gender")),
-      avatarUrl: avatarPreview || currentUser.avatarUrl,
-    };
-
-    updateCurrentUser(updatedUser);
-
-    setAvatarPreview("");
-    setEditOpen(false);
+    try {
+      await updateCurrentUser({
+        displayName: String(form.get("displayName")),
+        birthDate: String(form.get("birthDate")) || null,
+        gender: String(form.get("gender")),
+        avatar: avatarFile,
+      });
+      setAvatarPreview("");
+      setAvatarFile(null);
+      setEditOpen(false);
+    } catch (reason) {
+      setSaveError(reason instanceof Error ? reason.message : "Could not update profile.");
+    }
   };
 
   return (
@@ -230,6 +235,7 @@ export default function ProfilePage() {
             setEditOpen(false);
             setAvatarPreview("");
             setAvatarError("");
+            setAvatarFile(null);
           }}
         >
           <form className="form" onSubmit={handleSubmit}>
@@ -249,7 +255,7 @@ export default function ProfilePage() {
                   className="input"
                   name="birthDate"
                   type="date"
-                  defaultValue={currentUser.birthDate}
+                  defaultValue={currentUser.birthDate ?? ""}
                 />
               </div>
               <div className="form-row">
@@ -288,6 +294,7 @@ export default function ProfilePage() {
                 />
               ) : null}
             </div>
+            {saveError ? <span className="badge danger">{saveError}</span> : null}
             <button className="btn primary">Save changes</button>
           </form>
         </Modal>

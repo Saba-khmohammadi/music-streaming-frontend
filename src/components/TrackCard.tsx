@@ -1,15 +1,15 @@
 'use client';
 
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { usePlayer } from '@/context/PlayerContext';
 import { formatNumber } from '@/lib/format';
 import { canSeeAnalytics } from '@/lib/rules';
-import { isEarlyAccessActive } from '@/lib/earlyAccess';
-import { getCollection } from '@/lib/storage';
-import { getMediaUrl } from '@/lib/mediaStorage';
-import type { Artist, Album, Track } from '@/types/domain';
+import { downloadUrl } from '@/lib/api/tracks';
+import type { Track } from '@/types/domain';
+
+const isEarlyAccessActive = (track: Track) => Boolean(track.isEarlyAccess || (track.releaseDateTime && new Date(track.releaseDateTime).getTime() > Date.now()));
 
 export default function TrackCard({ track, queueIds = [], action }: { track: Track; queueIds?: string[]; action?: React.ReactNode }) {
   const { currentUser } = useAuth();
@@ -17,28 +17,14 @@ export default function TrackCard({ track, queueIds = [], action }: { track: Tra
   const [showMenu, setShowMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const handleDownload = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!track.audioUrl) return;
-
-    const href = await getMediaUrl(track.audioUrl);
-    if (!href) return;
-
-    const link = document.createElement('a');
-    link.href = href;
-    link.download = `${track.title}.mp3`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-
-    if (href.startsWith('blob:')) {
-      window.setTimeout(() => URL.revokeObjectURL(href), 1000);
-    }
+  const handleDownload = (event: React.MouseEvent) => {
+    event.stopPropagation();
+    window.location.assign(downloadUrl(track.id));
   };
 
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setShowMenu(false);
+    const handleClickOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setShowMenu(false);
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
@@ -46,61 +32,44 @@ export default function TrackCard({ track, queueIds = [], action }: { track: Tra
 
   const showAnalytics = currentUser ? canSeeAnalytics(currentUser.role, currentUser.subscription) : false;
   const isEarly = isEarlyAccessActive(track);
-
-  const { artist, album } = useMemo(() => {
-    const artists = getCollection('artists') as Artist[];
-    const albums = getCollection('albums') as Album[];
-    return {
-      artist: artists.find((item) => item.id === track.artistId),
-      album: albums.find((item) => item.id === track.albumId)
-    };
-  }, [track.artistId, track.albumId]);
+  const artist = { id: track.artistId, name: track.artistName || 'Unknown artist' };
+  const album = track.albumId ? { id: track.albumId, title: track.albumTitle || 'Album' } : null;
 
   return (
-    <div className="premium-track-card" onClick={() => playTrack(track.id, queueIds)}>
-      {/* بخش اطلاعات ترک */}
+    <div className="premium-track-card" onClick={() => void playTrack(track.id, queueIds)}>
       <div className="track-left-section">
         <div className="track-cover-wrapper">
-          <img src={track.coverUrl} alt={track.title} className="track-cover" />
+          <img src={track.coverUrl || '/icons/icon-192.svg'} alt={track.title} className="track-cover" />
         </div>
         <div className="track-info">
           <strong className="track-title">{track.title}</strong>
           {isEarly && <span className="premium-card-early-badge"><i className="fas fa-bolt"></i> Early</span>}
-          
-          <div className="track-meta" onClick={(e) => e.stopPropagation()}>
-             {/* اسم خواننده */}
-             {artist ? <Link href={`/artists/${artist.id}`} className="meta-link">{artist.name}</Link> : 'Unknown'}
-             
-             {/* 🌟 اسم آلبوم (اگر وجود داشته باشه با یک جداکننده نشون داده میشه) */}
-             {album && (
-               <>
-                 <span className="meta-separator">•</span>
-                 <Link href={`/albums/${album.id}`} className="meta-link album-name-link">{album.title}</Link>
-               </>
-             )}
+          <div className="track-meta" onClick={(event) => event.stopPropagation()}>
+            <Link href={`/artists/${artist.id}`} className="meta-link">{artist.name}</Link>
+            {album && (
+              <>
+                <span className="meta-separator">•</span>
+                <Link href={`/albums/${album.id}`} className="meta-link album-name-link">{album.title}</Link>
+              </>
+            )}
           </div>
         </div>
       </div>
 
-      {/* بخش منوی سه نقطه و دانلود */}
-      <div className="track-right-section" onClick={(e) => e.stopPropagation()}>
+      <div className="track-right-section" onClick={(event) => event.stopPropagation()}>
         {showAnalytics && <span className="analytics-pill"><i className="fas fa-chart-line"></i> {formatNumber(track.listeners)}</span>}
-        
-        {/* دکمه دانلود طلایی برای کاربرای گولد */}
-        {currentUser?.subscription === 'gold' && (
-          <button className="download-btn-premium" onClick={handleDownload} title="Download MP3" style={{ marginRight: '8px' }}>
+        {(currentUser?.subscription === 'silver' || currentUser?.subscription === 'gold') && (
+          <button className="download-btn-premium" onClick={handleDownload} title="Download audio" style={{ marginRight: 8 }}>
             <i className="fas fa-download"></i>
           </button>
         )}
-
         <div className="menu-container" ref={menuRef}>
-          <button className="icon-btn" onClick={() => setShowMenu(!showMenu)}>
+          <button className="icon-btn" onClick={() => setShowMenu(!showMenu)} aria-label="Track actions">
             <i className="fas fa-ellipsis-v"></i>
           </button>
-          
           {showMenu && (
             <div className="premium-dropdown-menu">
-              <button onClick={() => { playTrack(track.id, queueIds); setShowMenu(false); }}>Play</button>
+              <button onClick={() => { void playTrack(track.id, queueIds); setShowMenu(false); }}>Play</button>
               <button onClick={() => { addToQueue(track.id); setShowMenu(false); }}>Add to queue</button>
               {action}
             </div>

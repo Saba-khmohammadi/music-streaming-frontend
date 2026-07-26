@@ -5,18 +5,11 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { navItemsForRole } from '@/lib/rules';
-import { getCollection } from '@/lib/storage';
-import { syncExpiredEarlyAccess } from '@/lib/earlyAccess';
-import { processReleaseNotifications } from '@/lib/releaseNotifications';
 import { playSystemSound, registerSystemSoundUnlock } from '@/lib/systemSound';
-import type { AppNotification, User } from '@/types/domain';
+import { listNotifications } from '@/lib/api/notifications';
+import type { AppNotification } from '@/types/domain';
 import MiniPlayer from './MiniPlayer';
 import RequireAuth from './RequireAuth';
-
-const isNotificationVisibleForUser = (item: AppNotification, user: User) => {
-  if (item.userId) return item.userId === user.id;
-  return item.role === 'all' || item.role === user.role;
-};
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
@@ -33,69 +26,49 @@ function Shell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(true);
-  const [notifications, setNotifications] = useState<AppNotification[]>(() => getCollection('notifications') as AppNotification[]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const previousVisibleUnreadIds = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (!currentUser) return;
-
     registerSystemSoundUnlock();
+    let cancelled = false;
 
-    const syncReleasesAndNotifications = () => {
-      syncExpiredEarlyAccess();
-      processReleaseNotifications();
-    };
-
-    const getVisibleUnreadIds = (items: AppNotification[]) =>
-      new Set(
-        items
-          .filter((item) => isNotificationVisibleForUser(item, currentUser))
-          .filter((item) => !item.isRead)
-          .map((item) => item.id),
-      );
-
-    previousVisibleUnreadIds.current = getVisibleUnreadIds(getCollection('notifications') as AppNotification[]);
-
-    const handleNotificationUpdate = (event: Event) => {
-      const detail = (event as CustomEvent<{ key?: string }>).detail;
-      if (detail?.key && detail.key !== 'notifications' && detail.key !== 'reset') return;
-
-      const nextNotifications = getCollection('notifications') as AppNotification[];
-      const nextVisibleUnreadIds = getVisibleUnreadIds(nextNotifications);
-      const hasNewVisibleUnread = Array.from(nextVisibleUnreadIds).some(
-        (id) => !previousVisibleUnreadIds.current.has(id),
-      );
-
-      setNotifications(nextNotifications);
-      previousVisibleUnreadIds.current = nextVisibleUnreadIds;
-
-      if (hasNewVisibleUnread) {
-        void playSystemSound(currentUser.preferences.systemSound);
+    const refreshNotifications = async () => {
+      try {
+        const nextNotifications = await listNotifications();
+        if (cancelled) return;
+        const nextVisibleUnreadIds = new Set(nextNotifications.filter((item) => !item.isRead).map((item) => item.id));
+        const hasNewVisibleUnread = Array.from(nextVisibleUnreadIds).some((id) => !previousVisibleUnreadIds.current.has(id));
+        setNotifications(nextNotifications);
+        if (hasNewVisibleUnread) void playSystemSound(currentUser.preferences.systemSound);
+        previousVisibleUnreadIds.current = nextVisibleUnreadIds;
+      } catch {
+        // The page itself shows API errors; notification polling stays non-blocking.
       }
     };
 
-    window.addEventListener('storage-update', handleNotificationUpdate);
-    syncReleasesAndNotifications();
-    const releaseTimer = window.setInterval(syncReleasesAndNotifications, 1000);
-
+    void refreshNotifications();
+    const timer = window.setInterval(refreshNotifications, 20000);
+    const handleRefresh = () => void refreshNotifications();
+    window.addEventListener('notifications-refresh', handleRefresh);
     return () => {
-      window.clearInterval(releaseTimer);
-      window.removeEventListener('storage-update', handleNotificationUpdate);
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener('notifications-refresh', handleRefresh);
     };
-  }, [currentUser?.id, currentUser?.role, currentUser?.preferences.systemSound]);
+  }, [currentUser?.id, currentUser?.preferences.systemSound]);
 
   if (!currentUser) return null;
 
-  const isVisibleNotification = (item: AppNotification) => isNotificationVisibleForUser(item, currentUser);
-
-  const unreadNotifications = notifications.some((item) => !item.isRead && isVisibleNotification(item));
+  const unreadNotifications = notifications.some((item) => !item.isRead);
   const language = currentUser.preferences.language;
   const navItems = navItemsForRole(currentUser.role, language).filter(
     (item) => item.href !== '/profile' && item.href !== '/settings'
   );
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     router.push('/login');
   };
 
@@ -154,8 +127,9 @@ function Shell({ children }: { children: React.ReactNode }) {
                       key={sub.id}
                       type="button"
                       onClick={() => {
+                        router.push(`/dashboard?section=${sub.id}`);
                         window.dispatchEvent(new CustomEvent('change-admin-section', { detail: sub.id }));
-                        router.push('/dashboard');
+                        setOpen(false);
                       }}
                       className="sidebar-sub-item"
                     >
@@ -213,7 +187,7 @@ function Shell({ children }: { children: React.ReactNode }) {
               className="user-profile-pill" 
               onClick={() => setIsProfileOpen(!isProfileOpen)}
             >
-              <img src={currentUser.avatarUrl} alt="profile" className="avatar-img" />
+              <img src={currentUser.avatarUrl || '/icons/icon-192.svg'} alt="profile" className="avatar-img" />
               <span className="user-name">{currentUser.displayName}</span>
               <i className={`fas fa-chevron-${isProfileOpen ? 'up' : 'down'} profile-chevron`}></i>
             </button>

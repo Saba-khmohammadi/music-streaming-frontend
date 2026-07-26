@@ -1,121 +1,91 @@
 'use client';
 
-import { FormEvent, Suspense, useState, useEffect } from 'react';
+import { FormEvent, Suspense, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/context/AuthContext';
-import { saveMediaFile } from '@/lib/mediaStorage';
-import { getCollection } from '@/lib/storage';
-import type { Artist, ArtistSampleWork } from '@/types/domain';
+import { requestPasswordReset } from '@/lib/api/auth';
+import { decorativeArtists } from '@/data/decorativeArtists';
 
-const getErrorMessage = (error: unknown) =>
-  error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+const getErrorMessage = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong. Please try again.';
 
 function LoginContent() {
   const router = useRouter();
   const { login, registerListener, registerArtist } = useAuth();
   const [tab, setTab] = useState<'login' | 'listener' | 'artist' | 'reset'>('login');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
-  
-  // ✅ State با مقدار اولیه خالی و mounted guard
-  const [artists, setArtists] = useState<Artist[]>([]);
-  const [mounted, setMounted] = useState(false);
+  const mounted = true;
+  const artists = decorativeArtists;
 
-  // ✅ دریافت دیتا فقط در client
-  useEffect(() => {
-    setArtists(getCollection('artists') as Artist[]);
-    setMounted(true);
-  }, []);
-
-  const handleLogin = (event: FormEvent<HTMLFormElement>) => {
+  const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError('');
+    setBusy(true); setError(''); setNotice('');
     const form = new FormData(event.currentTarget);
-    const ok = login(String(form.get('email')), String(form.get('password')));
-    if (!ok) {
-      setError('Invalid email or password. Use the sample accounts in the README.');
-      return;
-    }
-    router.push('/home');
+    const ok = await login(String(form.get('email')), String(form.get('password')));
+    setBusy(false);
+    if (ok) router.push('/home');
+    else setError('Invalid email or password. Use a seeded demo account from the README.');
   };
 
-  const handleListener = (event: FormEvent<HTMLFormElement>) => {
+  const handleListener = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError('');
+    setBusy(true); setError(''); setNotice('');
     const form = new FormData(event.currentTarget);
     const password = String(form.get('password'));
-    const confirm = String(form.get('confirm'));
-    if (password !== confirm) {
-      setError('Password and confirmation do not match.');
-      return;
-    }
-    if (form.get('privacy') !== 'on') {
-      setError('You must accept the privacy policy.');
-      return;
-    }
+    const passwordConfirm = String(form.get('confirm'));
+    if (password !== passwordConfirm) { setBusy(false); setError('Password and confirmation do not match.'); return; }
+    if (form.get('privacy') !== 'on') { setBusy(false); setError('You must accept the privacy policy.'); return; }
     try {
-      registerListener({
+      await registerListener({
         displayName: String(form.get('displayName')),
         email: String(form.get('email')),
         password,
+        passwordConfirm,
         birthDate: String(form.get('birthDate')),
         gender: String(form.get('gender')),
-        privacyAccepted: true
+        privacyAccepted: true,
       });
       router.push('/home');
-    } catch (error) {
-      setError(getErrorMessage(error));
-    }
+    } catch (reason) { setError(getErrorMessage(reason)); }
+    finally { setBusy(false); }
   };
 
   const handleArtist = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError('');
+    setBusy(true); setError(''); setNotice('');
     const form = new FormData(event.currentTarget);
-    const sampleFiles = form
-      .getAll('sampleFiles')
-      .filter((item): item is File => item instanceof File && Boolean(item.name));
-    const sampleWorks = sampleFiles.map((file) => file.name);
-    const biography = String(form.get('biography')).trim();
-
-    if (!sampleWorks.length) {
-      setError('Artist signup requires at least one MP3 sample file.');
-      return;
-    }
-
-    if (!biography) {
-      setError('Artist signup requires a biography.');
-      return;
-    }
-
+    const password = String(form.get('password'));
+    const passwordConfirm = String(form.get('confirm'));
+    const sampleWorks = form.getAll('sampleFiles').filter((item): item is File => item instanceof File && item.size > 0);
+    if (password !== passwordConfirm) { setBusy(false); setError('Password and confirmation do not match.'); return; }
+    if (!sampleWorks.length) { setBusy(false); setError('Artist signup requires at least one sample file.'); return; }
     try {
-      const sampleWorkFiles: ArtistSampleWork[] = await Promise.all(
-        sampleFiles.map(async (file) => ({
-          name: file.name,
-          fileUrl: await saveMediaFile(file, 'audio'),
-          mimeType: file.type,
-          size: file.size
-        }))
-      );
-
-      registerArtist({
-        email: String(form.get('email')),
-        password: String(form.get('password')),
+      await registerArtist({
         artistName: String(form.get('artistName')),
-        biography,
+        biography: String(form.get('biography')).trim(),
+        email: String(form.get('email')),
+        password,
+        passwordConfirm,
         sampleWorks,
-        sampleWorkFiles
       });
       router.push('/home');
-    } catch (error) {
-      setError(getErrorMessage(error));
-    }
+    } catch (reason) { setError(getErrorMessage(reason)); }
+    finally { setBusy(false); }
   };
 
-  const handleReset = (event: FormEvent<HTMLFormElement>) => {
+  const handleReset = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError('Password recovery link is mocked; no email will be sent.');
+    setBusy(true); setError(''); setNotice('');
+    const form = new FormData(event.currentTarget);
+    try {
+      const result = await requestPasswordReset(String(form.get('email')));
+      setNotice(result.detail);
+      setTab('login');
+    } catch (reason) { setError(getErrorMessage(reason)); }
+    finally { setBusy(false); }
   };
 
   return (
@@ -186,13 +156,14 @@ function LoginContent() {
             </button>
           </div>
 
+          {notice ? <div className="card" style={{ borderColor: 'rgba(16,185,129,.45)', marginBottom: 14 }}>{notice}</div> : null}
           {error ? <div className="card" style={{ borderColor: 'rgba(245,158,11,.4)', marginBottom: 14 }}>{error}</div> : null}
 
           {tab === 'login' ? (
             <form className="form" onSubmit={handleLogin}>
               <div className="form-row"><label className="label">Email</label><input className="input" name="email" type="email" defaultValue="gold@example.com" required /></div>
-              <div className="form-row"><label className="label">Password</label><input className="input" name="password" type="password" defaultValue="gold123" required /></div>
-              <button className="btn primary block">Enter the app</button>
+              <div className="form-row"><label className="label">Password</label><input className="input" name="password" type="password" defaultValue="Password123!" required /></div>
+              <button className="btn primary block" disabled={busy}>{busy ? 'Signing in…' : 'Enter the app'}</button>
               <button type="button" className="btn ghost block" onClick={() => setTab('reset')}>Forgot password</button>
               
             </form>
@@ -230,7 +201,7 @@ function LoginContent() {
                 </button>.
               </label>
 
-              <button className="btn primary block">Sign up and enter</button>
+              <button className="btn primary block" disabled={busy}>{busy ? 'Creating account…' : 'Sign up and enter'}</button>
             </form>
           ) : null}
 
@@ -238,14 +209,15 @@ function LoginContent() {
             <form className="form" onSubmit={handleArtist}>
               <div className="form-row"><label className="label">Stage name</label><input className="input" name="artistName" required /></div>
               <div className="form-row"><label className="label">Email</label><input className="input" name="email" type="email" required /></div>
-              <div className="form-row"><label className="label">Password</label><input className="input" name="password" type="password" required /></div>
+              <div className="form-row"><label className="label">Password</label><input className="input" name="password" type="password" minLength={8} required /></div>
+              <div className="form-row"><label className="label">Confirm password</label><input className="input" name="confirm" type="password" minLength={8} required /></div>
               <div className="form-row">
-                <label className="label">Sample MP3 file</label>
-                <input className="input" name="sampleFiles" type="file" accept=".mp3,audio/mpeg" multiple />
-                <small className="muted">Choose one or more MP3 samples from your computer. The mock frontend stores the selected MP3 files locally so support can download them for review.</small>
+                <label className="label">Sample audio files</label>
+                <input className="input" name="sampleFiles" type="file" accept=".mp3,.wav,.flac,audio/*" multiple />
+                <small className="muted">Choose one or more MP3, WAV, or FLAC samples. They are uploaded securely to the Django backend for review.</small>
               </div>
               <div className="form-row"><label className="label">Biography</label><textarea className="textarea" name="biography" placeholder="Write a short artist biography that will be shown on your artist profile" required /></div>
-              <button className="btn primary block">Submit artist account request</button>
+              <button className="btn primary block" disabled={busy}>{busy ? 'Submitting…' : 'Submit artist account request'}</button>
               <p className="muted">After submission, the account will be marked as pending approval.</p>
             </form>
           ) : null}
@@ -253,7 +225,8 @@ function LoginContent() {
           {tab === 'reset' ? (
             <form className="form" onSubmit={handleReset}>
               <div className="form-row"><label className="label">Account email</label><input className="input" name="email" type="email" required /></div>
-              <button className="btn primary block">Get recovery link</button>
+              <p className="muted">A new numeric password will be emailed to this address and immediately replace the current password.</p>
+              <button className="btn primary block" disabled={busy}>{busy ? 'Sending…' : 'Email new password'}</button>
               <button type="button" className="btn ghost block" onClick={() => setTab('login')}>Back to login</button>
             </form>
           ) : null}
@@ -283,7 +256,7 @@ function LoginContent() {
             <div>
               <h4 style={{ margin: '0 0 4px 0', color: 'inherit', fontSize: '15px', fontWeight: 'bold' }}>3. Storage and security</h4>
               <p className="page-description" style={{ fontSize: '13px' }}>
-                This project stores data in your browser&apos;s <strong>LocalStorage</strong>. It does not send your data to an external server, cloud database, analytics provider, or advertising network. Because this is a frontend demo, do not use a real password or sensitive personal information.
+                Account data is stored by the Django backend. Passwords are securely hashed and never returned to the browser. Uploaded media is protected by role, ownership, and subscription permissions.
               </p>
             </div>
 
@@ -297,14 +270,14 @@ function LoginContent() {
             <div>
               <h4 style={{ margin: '0 0 4px 0', color: 'inherit', fontSize: '15px', fontWeight: 'bold' }}>5. Your choices and control</h4>
               <p className="page-description" style={{ fontSize: '13px' }}>
-                You can update your activity inside the app by following or unfollowing artists and changing your library actions. You can remove all stored demo data at any time by clearing this website&apos;s browser storage or site data.
+                You can update your activity inside the app by following or unfollowing artists and changing your library actions. You can update or delete your account from the profile and settings pages. Backend preferences are synchronized across devices.
               </p>
             </div>
 
             <div>
               <h4 style={{ margin: '0 0 4px 0', color: 'inherit', fontSize: '15px', fontWeight: 'bold' }}>6. Policy updates</h4>
               <p className="page-description" style={{ fontSize: '13px' }}>
-                If this project adds real backend services, payments, messaging, analytics, or public uploads in the future, this policy should be updated before those features are used.
+                The service includes backend payments, support messaging, analytics, and protected uploads. This policy should be reviewed whenever those services change.
               </p>
             </div>
           </div>

@@ -1,12 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { usePlayer } from '@/context/PlayerContext';
-import { getCollection } from '@/lib/storage';
 import { formatDuration } from '@/lib/format';
-import type { Album, Artist } from '@/types/domain';
 import { canSeeAnalytics } from '@/lib/rules';
 
 export function MiniPlayer() {
@@ -26,14 +24,8 @@ export function MiniPlayer() {
     prevTrackId.current = currentTrack?.id;
   }, [currentTrack?.id]);  
 
-  const { artist, album } = useMemo(() => {
-    const artists = getCollection('artists') as Artist[];
-    const albums = getCollection('albums') as Album[];
-    return {
-      artist: artists.find((item) => item.id === currentTrack?.artistId),
-      album: albums.find((item) => item.id === currentTrack?.albumId)
-    };
-  }, [currentTrack]);
+  const artist = currentTrack ? { id: currentTrack.artistId, name: currentTrack.artistName || 'Unknown artist' } : undefined;
+  const album = currentTrack?.albumId ? { id: currentTrack.albumId, title: currentTrack.albumTitle || 'Album' } : undefined;
 
   useEffect(() => {
     const handleExpand = () => setIsExpanded(true);

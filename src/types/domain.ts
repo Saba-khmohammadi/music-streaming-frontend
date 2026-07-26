@@ -1,5 +1,3 @@
-// src/types/domain.ts
-
 export type UserRole = 'listener' | 'artist' | 'support' | 'admin';
 export type SubscriptionTier = 'base' | 'silver' | 'gold';
 export type VerificationStatus = 'pending' | 'approved' | 'rejected';
@@ -7,16 +5,21 @@ export type RepeatMode = 'off' | 'all' | 'one';
 export type TicketStatus = 'open' | 'answered' | 'closed';
 export type NotificationRole = UserRole | 'all';
 
+export interface UserPreferences {
+  notificationLimit: number;
+  systemSound: 'soft' | 'classic' | 'off';
+  language: 'fa' | 'en';
+  privacyAccepted?: boolean;
+}
 
 export interface User {
   id: string;
   username: string;
   displayName: string;
-  email: string;
-  password: string;
+  email?: string;
   role: UserRole;
   subscription: SubscriptionTier;
-  birthDate?: string;
+  birthDate?: string | null;
   gender?: string;
   avatarUrl?: string;
   followers: number;
@@ -26,18 +29,12 @@ export interface User {
   dailyStreams: number;
   dailyStreamsDate?: string;
   verifiedArtist?: boolean;
-  artistId?: string;
+  artistId?: string | null;
   preferences: UserPreferences;
 }
 
-export interface UserPreferences {
-  notificationLimit: number;
-  systemSound: 'soft' | 'classic' | 'off';
-  language: 'fa' | 'en';
-  privacyAccepted: boolean;
-}
-
 export interface ArtistSampleWork {
+  id?: string;
   name: string;
   fileUrl?: string;
   mimeType?: string;
@@ -47,7 +44,7 @@ export interface ArtistSampleWork {
 export interface Artist {
   id: string;
   name: string;
-  email: string;
+  email?: string;
   bio: string;
   verified: boolean;
   status: VerificationStatus;
@@ -64,39 +61,39 @@ export interface Album {
   id: string;
   title: string;
   artistId: string;
+  artistName?: string;
   coverUrl: string;
   releaseDate: string;
   releaseDateTime?: string;
   isEarlyAccess?: boolean;
-  earlyAccessStartedAt?: string;
-  earlyAccessNotified?: boolean; // برای Early Access (Gold users)
-  releaseNotified?: boolean; // برای انتشار عمومی (Base & Silver users)
   genre: string;
   trackIds: string[];
   type: 'album' | 'single';
+  listeners?: number;
+  streams?: number;
 }
 
 export interface Track {
   id: string;
   title: string;
   artistId: string;
-  albumId?: string;
+  artistName?: string;
+  albumId?: string | null;
+  albumTitle?: string | null;
   coverUrl: string;
   duration: number;
   releaseDate: string;
   releaseDateTime?: string;
   isEarlyAccess?: boolean;
-  earlyAccessStartedAt?: string;
+  earlyAccessStartedAt?: string | null;
   listeners: number;
   streams: number;
-  uniqueStreamerIds?: string[];
-  earlyAccessNotified?: boolean; // برای Early Access (Gold users)
-  releaseNotified?: boolean; // برای انتشار عمومی (Base & Silver users)
-  releaseNotifiedUserIds?: string[]; // ✅ لیست کاربرانی که نوتیف Release گرفتن
   lyrics?: string;
   genre: string;
   collaborators?: string[];
+  collaboratorNames?: string[];
   audioUrl?: string;
+  publicationState?: 'draft' | 'published';
 }
 
 export interface Playlist {
@@ -110,12 +107,20 @@ export interface Playlist {
 
 export interface AppNotification {
   id: string;
-  role: NotificationRole;
+  role?: NotificationRole;
   userId?: string;
   title: string;
   message: string;
   link?: string;
+  type?: string;
   isRead: boolean;
+  createdAt: string;
+}
+
+export interface TicketMessage {
+  id?: string;
+  from: 'user' | 'support';
+  body: string;
   createdAt: string;
 }
 
@@ -126,12 +131,13 @@ export interface Ticket {
   subject: string;
   status: TicketStatus;
   createdAt: string;
-  messages: Array<{ from: 'user' | 'support'; body: string; createdAt: string }>;
+  messages: TicketMessage[];
 }
 
 export interface AuditRow {
   id: string;
   artistId: string;
+  artistName?: string;
   month: string;
   uniqueListeners: number;
   streams: number;
@@ -144,6 +150,60 @@ export interface SubscriptionPricing {
   gold: number;
 }
 
+export interface SubscriptionPlan {
+  code: SubscriptionTier;
+  name: string;
+  monthlyPrice: number;
+  dailyStreamLimit: number | null;
+  playlistLimit: number | null;
+  canUploadAvatar: boolean;
+  canDownload: boolean;
+  canEarlyAccess: boolean;
+  canAnalytics: boolean;
+}
+
+export interface CurrentSubscription {
+  plan: SubscriptionPlan;
+  startAt: string | null;
+  endAt: string | null;
+  status: string;
+}
+
+export interface PaymentTransaction {
+  id: string;
+  plan: SubscriptionTier;
+  durationMonths: number;
+  amount: number;
+  gateway: string;
+  authority: string;
+  referenceId: string;
+  status: 'pending' | 'successful' | 'failed' | 'cancelled';
+  createdAt: string;
+}
+
+export interface ArtistReport {
+  month: string;
+  uniqueListeners: number;
+  streams: number;
+  reward: number;
+  paymentStatus: 'pending' | 'paid';
+  perTrack: Array<{ trackId: string; trackTitle: string; streams: number; uniqueListeners: number }>;
+}
+
+export interface SupportReport {
+  pendingArtistCount: number;
+  tickets: { open: number; answered: number; closed: number };
+}
+
+export interface AdminReport {
+  month: string;
+  subscriptionDistribution: Record<SubscriptionTier, number>;
+  subscriptionRevenue: number;
+  paymentCounts: Record<string, number>;
+  payoutTotals: { pending: number; paid: number };
+  planPrices: Partial<Record<SubscriptionTier, number>>;
+}
+
 export interface PlayerState {
   currentTrackId?: string;
   queue: string[];
@@ -152,4 +212,11 @@ export interface PlayerState {
   progress: number;
   repeatMode: RepeatMode;
   shuffle: boolean;
+}
+
+export interface Paginated<T> {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: T[];
 }

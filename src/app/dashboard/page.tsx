@@ -7,10 +7,11 @@ import PageHeader from '@/components/PageHeader';
 import { useAuth } from '@/context/AuthContext';
 import { calculateArtistReward, canUseAdminPricing, canUseSupportDashboard, displayRoleLabel } from '@/lib/rules';
 import { formatCurrency, formatDate, formatNumber } from '@/lib/format';
-import { getArtistUniqueStreamerCount, trackStreamCount } from '@/lib/artistStats';
-import { getMediaUrl } from '@/lib/mediaStorage';
-import { getCollection, newId, setCollection } from '@/lib/storage';
-import type { AppNotification, Artist, ArtistSampleWork, AuditRow, SubscriptionPricing, Ticket, Track, UserPreferences } from '@/types/domain';
+import { approveArtist as approveArtistApi, listArtists, rejectArtist as rejectArtistApi } from '@/lib/api/artists';
+import { addTicketMessage, closeTicket as closeTicketApi, listTickets } from '@/lib/api/tickets';
+import { getAdminReport, listPayouts, markPayoutPaid } from '@/lib/api/reports';
+import { listPlans, updatePricing } from '@/lib/api/subscriptions';
+import type { AdminReport, Artist, ArtistSampleWork, AuditRow, SubscriptionPricing, Ticket, UserPreferences } from '@/types/domain';
 
 type DashboardSection = 'verification' | 'tickets' | 'audit' | 'pricing';
 type Language = UserPreferences['language'];
@@ -245,19 +246,19 @@ const dashboardText = {
 } satisfies Record<Language, unknown>;
 
 export default function DashboardPage() {
-  const [isSectionsOpen, setIsSectionsOpen] = useState(true);
   const { currentUser, users, refreshUsers } = useAuth();
   const [activeSection, setActiveSection] = useState<DashboardSection>('verification');
-  const [artists, setArtists] = useState<Artist[]>(getCollection('artists'));
-  const [tickets, setTickets] = useState<Ticket[]>(getCollection('tickets'));
-  const [tracks, setTracks] = useState<Track[]>(getCollection('tracks'));
-  const [storedAuditRows, setStoredAuditRows] = useState<AuditRow[]>(getCollection('auditRows'));
-  const [pricing, setPricing] = useState<SubscriptionPricing>(getCollection('pricing'));
+  const [artists, setArtists] = useState<Artist[]>([]);
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [storedAuditRows, setStoredAuditRows] = useState<AuditRow[]>([]);
+  const [pricing, setPricing] = useState<SubscriptionPricing>({ silver: 0, gold: 0 });
+  const [adminReport, setAdminReport] = useState<AdminReport | null>(null);
   const [selectedArtistId, setSelectedArtistId] = useState<string | null>(null);
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [ticketReplies, setTicketReplies] = useState<Record<string, string>>({});
   const [pricingSaved, setPricingSaved] = useState(false);
+  const [error, setError] = useState('');
 
   const language = currentUser?.preferences.language ?? 'en';
   const t = dashboardText[language];
@@ -266,78 +267,54 @@ export default function DashboardPage() {
   const isAdmin = currentUser ? canUseAdminPricing(currentUser.role) : false;
   const dashboardTitle = currentUser?.role === 'admin' ? 'admin' : 'support';
 
-  
-  useEffect(() => {
-    const refreshFinancialData = () => {
-      setTracks(getCollection('tracks'));
-      setStoredAuditRows(getCollection('auditRows'));
-    };
-
-    const handleStorageUpdate = (event: Event) => {
-      const detail = (event as CustomEvent<{ key?: string }>).detail;
-      if (!detail?.key || detail.key === 'tracks' || detail.key === 'auditRows' || detail.key === 'reset') {
-        refreshFinancialData();
-      }
-    };
-
-    refreshFinancialData();
-    window.addEventListener('focus', refreshFinancialData);
-    window.addEventListener('storage-update', handleStorageUpdate);
-
-    return () => {
-      window.removeEventListener('focus', refreshFinancialData);
-      window.removeEventListener('storage-update', handleStorageUpdate);
-    };
-  }, []);
-
-  useEffect(() => {
-    const handleSectionChange = (e: Event) => {
-      const customEvent = e as CustomEvent<DashboardSection>;
-      if (customEvent.detail) {
-        setActiveSection(customEvent.detail); // آپدیت کردن بخش فعال داشبورد
-      }
-    };
-
-    // گوش دادن به کلیک‌های سایدبار اصلی
-    window.addEventListener('change-admin-section', handleSectionChange);
-    
-    return () => {
-      window.removeEventListener('change-admin-section', handleSectionChange);
-    };
-  }, []);
-
-  const auditRows = useMemo<AuditRow[]>(() => {
-    const currentMonth = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(new Date());
-
-    return artists.map((artist) => {
-      const artistTracks = tracks.filter((track) => track.artistId === artist.id);
-      const storedRow = storedAuditRows.find((row) => row.artistId === artist.id);
-      const trackStreamTotal = artistTracks.reduce((sum, track) => sum + trackStreamCount(track), 0);
-      const streamers = artistTracks.length ? trackStreamTotal : storedRow?.streams ?? artist.monthlyStreams ?? 0;
-      const calculatedUniqueStreamers = getArtistUniqueStreamerCount(artist.id, tracks);
-      const uniqueStreamers = calculatedUniqueStreamers || storedRow?.uniqueListeners || 0;
-
-      return {
-        id: storedRow?.id ?? `audit-${artist.id}`,
-        artistId: artist.id,
-        month: storedRow?.month ?? currentMonth,
-        uniqueListeners: uniqueStreamers,
-        streams: streamers,
-        reward: calculateArtistReward(uniqueStreamers, streamers),
-        status: storedRow?.status ?? 'pending'
-      };
+  const loadDashboard = async () => {
+    if (!currentUser || !canUseSupportDashboard(currentUser.role)) return;
+    const results = await Promise.allSettled([
+      listArtists(),
+      listTickets(),
+      isAdmin ? listPayouts() : Promise.resolve([]),
+      isAdmin ? listPlans() : Promise.resolve([]),
+      isAdmin ? getAdminReport() : Promise.resolve(null),
+    ]);
+    const pick = <TValue,>(index: number, fallback: TValue): TValue =>
+      results[index].status === 'fulfilled' ? (results[index] as PromiseFulfilledResult<TValue>).value : fallback;
+    const nextArtists = pick<Artist[]>(0, []);
+    const nextTickets = pick<Ticket[]>(1, []);
+    const nextRows = pick<AuditRow[]>(2, []);
+    const nextPlans = pick<import('@/types/domain').SubscriptionPlan[]>(3, []);
+    setArtists(nextArtists);
+    setTickets(nextTickets);
+    setStoredAuditRows(nextRows);
+    setAdminReport(pick<AdminReport | null>(4, null));
+    setPricing({
+      silver: nextPlans.find((plan) => plan.code === 'silver')?.monthlyPrice ?? 0,
+      gold: nextPlans.find((plan) => plan.code === 'gold')?.monthlyPrice ?? 0,
     });
-  }, [artists, storedAuditRows, tracks]);
+  };
 
-  const availableSections = useMemo(
-    () => [
-      { id: 'verification' as const, title: t.sections.verification.title },
-      { id: 'tickets' as const, title: t.sections.tickets.title },
-      { id: 'audit' as const, title: t.sections.audit.title },
-      { id: 'pricing' as const, title: t.sections.pricing.title }
-    ],
-    [t]
-  );
+  useEffect(() => {
+    void loadDashboard().catch((reason) => setError(reason instanceof Error ? reason.message : 'Could not load dashboard.'));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser?.id, currentUser?.role]);
+
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search).get('section');
+    if (query === 'verification' || query === 'tickets' || query === 'audit' || query === 'pricing') setActiveSection(query);
+    const handleSectionChange = (event: Event) => {
+      const section = (event as CustomEvent<DashboardSection>).detail;
+      if (section) setActiveSection(section);
+    };
+    window.addEventListener('change-admin-section', handleSectionChange);
+    return () => window.removeEventListener('change-admin-section', handleSectionChange);
+  }, []);
+
+  const auditRows = useMemo<AuditRow[]>(() => storedAuditRows, [storedAuditRows]);
+  const availableSections = useMemo(() => [
+    { id: 'verification' as const, title: t.sections.verification.title },
+    { id: 'tickets' as const, title: t.sections.tickets.title },
+    { id: 'audit' as const, title: t.sections.audit.title },
+    { id: 'pricing' as const, title: t.sections.pricing.title },
+  ], [t]);
 
   if (!currentUser) return <AppShell><div /></AppShell>;
   if (!canUseSupportDashboard(currentUser.role)) {
@@ -353,152 +330,99 @@ export default function DashboardPage() {
       : selectedArtist.sampleWorks.map((name): ArtistSampleWork => ({ name }))
     : [];
   const selectedTicket = tickets.find((ticket) => ticket.id === selectedTicketId) ?? tickets[0];
-  const persistArtists = (next: Artist[]) => {
-    setArtists(next);
-    setCollection('artists', next);
+
+  const approveArtist = async (artistId: string) => {
+    try {
+      const updated = await approveArtistApi(artistId);
+      setArtists((items) => items.map((artist) => artist.id === updated.id ? updated : artist));
+      setSelectedArtistId(null);
+      setRejectionReason('');
+      await refreshUsers();
+      window.dispatchEvent(new Event('notifications-refresh'));
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not approve artist.'); }
   };
 
-  const persistTickets = (next: Ticket[]) => {
-    setTickets(next);
-    setCollection('tickets', next);
-  };
-
-  const pushArtistNotification = (artist: Artist, approved: boolean, reason?: string) => {
-    const owner = users.find((user) => user.artistId === artist.id);
-    const ownerLanguage = owner?.preferences.language ?? language;
-    const notificationText = dashboardText[ownerLanguage].notifications;
-    const notifications = getCollection('notifications') as AppNotification[];
-    const nextNotification: AppNotification = {
-      id: newId('notif'),
-      role: 'artist',
-      userId: owner?.id,
-      title: approved ? notificationText.approvedTitle : notificationText.rejectedTitle,
-      message: approved ? notificationText.approvedMessage(artist.name) : notificationText.rejectedMessage(artist.name, reason ?? ''),
-      link: approved ? '/artist/manage' : '/notifications',
-      isRead: false,
-      createdAt: new Date().toISOString()
-    };
-    setCollection('notifications', [nextNotification, ...notifications]);
-  };
-
-  const approveArtist = (artistId: string) => {
-    const artist = artists.find((item) => item.id === artistId);
-    if (!artist) return;
-    persistArtists(artists.map((item) => item.id === artistId ? { ...item, status: 'approved', verified: true, rejectionReason: undefined } : item));
-    setCollection('users', users.map((user) => user.artistId === artistId ? { ...user, verifiedArtist: true } : user));
-    pushArtistNotification(artist, true);
-    setSelectedArtistId(null);
-    setRejectionReason('');
-    refreshUsers();
-  };
-
-  const rejectArtist = (artistId: string) => {
+  const rejectArtist = async (artistId: string) => {
     const reason = rejectionReason.trim();
     if (!reason) return;
-    const artist = artists.find((item) => item.id === artistId);
-    if (!artist) return;
-    persistArtists(artists.map((item) => item.id === artistId ? { ...item, status: 'rejected', verified: false, rejectionReason: reason } : item));
-    pushArtistNotification(artist, false, reason);
-    setSelectedArtistId(null);
-    setRejectionReason('');
+    try {
+      const updated = await rejectArtistApi(artistId, reason);
+      setArtists((items) => items.map((artist) => artist.id === updated.id ? updated : artist));
+      setSelectedArtistId(null);
+      setRejectionReason('');
+      window.dispatchEvent(new Event('notifications-refresh'));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not reject artist.'); }
   };
 
-  const answerTicket = (ticketId: string) => {
+  const answerTicket = async (ticketId: string) => {
     const body = ticketReplies[ticketId]?.trim();
-    const ticket = tickets.find((item) => item.id === ticketId);
-    if (!body || !ticket) return;
-
-    const createdAt = new Date().toISOString();
-    persistTickets(tickets.map((item) => item.id === ticketId ? {
-      ...item,
-      status: 'answered',
-      messages: [...item.messages, { from: 'support', body, createdAt }]
-    } : item));
-
-    const owner = users.find((user) => user.id === ticket.userId) ?? users.find((user) => user.displayName === ticket.userName);
-    if (owner) {
-      const ownerLanguage = owner.preferences.language;
-      const notifications = getCollection('notifications') as AppNotification[];
-      const nextNotification: AppNotification = {
-        id: newId('notif'),
-        role: owner.role,
-        userId: owner.id,
-        title: ownerLanguage === 'fa' ? 'پاسخ پشتیبانی' : 'Support reply',
-        message: ownerLanguage === 'fa' ? `پشتیبان به تیکت «${ticket.subject}» پاسخ داد.` : `Support replied to your ticket “${ticket.subject}”.`,
-        link: '/support',
-        isRead: false,
-        createdAt
-      };
-      setCollection('notifications', [nextNotification, ...notifications]);
-    }
-
-    setTicketReplies((current) => ({ ...current, [ticketId]: '' }));
+    if (!body) return;
+    try {
+      const updated = await addTicketMessage(ticketId, body);
+      setTickets((items) => items.map((ticket) => ticket.id === updated.id ? updated : ticket));
+      setTicketReplies((current) => ({ ...current, [ticketId]: '' }));
+      window.dispatchEvent(new Event('notifications-refresh'));
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not reply to ticket.'); }
   };
 
-  const closeTicket = (ticketId: string) => {
-    persistTickets(tickets.map((ticket) => ticket.id === ticketId ? { ...ticket, status: 'closed' } : ticket));
+  const closeTicket = async (ticketId: string) => {
+    try {
+      const updated = await closeTicketApi(ticketId);
+      setTickets((items) => items.map((ticket) => ticket.id === updated.id ? updated : ticket));
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not close ticket.'); }
   };
 
   const downloadArtistSample = async (sample: ArtistSampleWork) => {
     if (!sample.fileUrl) return;
-
-    const url = await getMediaUrl(sample.fileUrl);
-    if (!url) return;
-
     const link = document.createElement('a');
-    link.href = url;
-    link.download = sample.name || 'artist-sample.mp3';
+    link.href = sample.fileUrl;
+    link.download = sample.name || 'artist-sample';
+    link.target = '_blank';
     document.body.appendChild(link);
     link.click();
     link.remove();
-
-    if (url.startsWith('blob:')) {
-      URL.revokeObjectURL(url);
-    }
   };
 
-  const markAuditRowPaid = (row: AuditRow) => {
+  const markAuditRowPaid = async (row: AuditRow) => {
     if (!isAdmin || row.status === 'paid') return;
-
-    const paidRow: AuditRow = {
-      ...row,
-      status: 'paid'
-    };
-
-    const hasExistingRow = storedAuditRows.some((item) => item.artistId === row.artistId && item.month === row.month);
-    const nextAuditRows = hasExistingRow
-      ? storedAuditRows.map((item) => item.artistId === row.artistId && item.month === row.month ? { ...item, ...paidRow } : item)
-      : [paidRow, ...storedAuditRows];
-
-    setStoredAuditRows(nextAuditRows);
-    setCollection('auditRows', nextAuditRows);
+    try {
+      const updated = await markPayoutPaid(row.id);
+      setStoredAuditRows((items) => items.map((item) => item.id === updated.id ? updated : item));
+      setAdminReport(await getAdminReport());
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not settle payout.'); }
   };
 
-  const savePricing = (event: FormEvent<HTMLFormElement>) => {
+  const savePricing = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!isAdmin) return;
     const form = new FormData(event.currentTarget);
-    const next: SubscriptionPricing = {
-      silver: Math.max(0, Number(form.get('silver'))),
-      gold: Math.max(0, Number(form.get('gold')))
-    };
-    setPricing(next);
-    setCollection('pricing', next);
-    setPricingSaved(true);
+    try {
+      const plans = await updatePricing({
+        silver: Math.max(0, Number(form.get('silver'))),
+        gold: Math.max(0, Number(form.get('gold'))),
+      });
+      setPricing({
+        silver: plans.find((plan) => plan.code === 'silver')?.monthlyPrice ?? 0,
+        gold: plans.find((plan) => plan.code === 'gold')?.monthlyPrice ?? 0,
+      });
+      setPricingSaved(true);
+      setAdminReport(await getAdminReport());
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not update prices.'); }
   };
 
-  const goldCount = users.filter((user) => user.subscription === 'gold').length;
-  const silverCount = users.filter((user) => user.subscription === 'silver').length;
-  const baseCount = users.filter((user) => user.subscription === 'base').length;
+  const baseCount = adminReport?.subscriptionDistribution.base ?? users.filter((user) => user.subscription === 'base').length;
+  const silverCount = adminReport?.subscriptionDistribution.silver ?? users.filter((user) => user.subscription === 'silver').length;
+  const goldCount = adminReport?.subscriptionDistribution.gold ?? users.filter((user) => user.subscription === 'gold').length;
   const totalSubscriptions = Math.max(baseCount + silverCount + goldCount, 1);
   const baseDeg = (baseCount / totalSubscriptions) * 360;
   const silverDeg = baseDeg + (silverCount / totalSubscriptions) * 360;
-  const subscriptionRevenue = (silverCount * pricing.silver) + (goldCount * pricing.gold);
-  const paidRewards = auditRows.filter((row) => row.status === 'paid').reduce((sum, row) => sum + row.reward, 0);
-  const pendingRewards = auditRows.filter((row) => row.status === 'pending').reduce((sum, row) => sum + row.reward, 0);
+  const subscriptionRevenue = adminReport?.subscriptionRevenue ?? 0;
+  const paidRewards = adminReport?.payoutTotals.paid ?? auditRows.filter((row) => row.status === 'paid').reduce((sum, row) => sum + row.reward, 0);
+  const pendingRewards = adminReport?.payoutTotals.pending ?? auditRows.filter((row) => row.status === 'pending').reduce((sum, row) => sum + row.reward, 0);
 
   return (
     <AppShell>
+      {error ? <div className="card" style={{ borderColor: "rgba(239,68,68,.45)", marginBottom: 16 }}>{error}</div> : null}
       <PageHeader
         title={dashboardTitle}
         actions={<span className="badge">{t.currentRole}: {displayRoleLabel(currentUser.role, language)}</span>}

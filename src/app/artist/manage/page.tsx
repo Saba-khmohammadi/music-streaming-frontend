@@ -2,213 +2,137 @@
 
 'use client';
 
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import AppShell from '@/components/AppShell';
 import EmptyState from '@/components/EmptyState';
 import PageHeader from '@/components/PageHeader';
 import TrackCard from '@/components/TrackCard';
 import { useAuth } from '@/context/AuthContext';
 import { canManageWorks, canSeeAnalytics } from '@/lib/rules';
-import { getCollection, newId, setCollection } from '@/lib/storage';
-import { deleteStoredMedia, getMediaUrl, migrateTrackAudioToIndexedDb, saveMediaFile } from '@/lib/mediaStorage';
 import { formatCurrency, formatNumber } from '@/lib/format';
-import { createEarlyAccessMeta, syncExpiredEarlyAccess } from '@/lib/earlyAccess';
-import { canReceiveNotification, registerNotification } from '@/lib/notifications';
-import { processReleaseNotifications } from '@/lib/releaseNotifications';
-import type { Album, Artist, Track, AppNotification, User } from '@/types/domain';
-const createEarlyAccessNotifications = (
-  artistId: string,
-  title: string,
-  trackId: string
-) => {
-  const users = getCollection("users") as User[];
-  const notifications = getCollection("notifications") as AppNotification[];
+import { createAlbum, deleteAlbum, listAlbums } from '@/lib/api/albums';
+import { getMyArtist, listArtists } from '@/lib/api/artists';
+import { getArtistReport } from '@/lib/api/reports';
+import { createTrack, deleteTrack, listTracks, updateTrack } from '@/lib/api/tracks';
+import type { Album, Artist, ArtistReport, Track } from '@/types/domain';
 
-  const goldFollowers = users.filter(
-    user =>
-      user.subscription === "gold" &&
-      user.followedArtistIds?.includes(artistId)
-  );
+type Feedback = { type: 'success' | 'error'; text: string } | null;
 
-  const newNotifications: AppNotification[] = goldFollowers
-    .filter(canReceiveNotification)
-    .map((user) => {
-      registerNotification(user.id);
+type AlbumTrackDraft = {
+  title: string;
+  genre: string;
+  lyrics: string;
+  collaborators: string;
+  audio: File | null;
+  cover: File | null;
+  releaseDate: string;
+};
 
-      return {
-        id: newId("notification"),
-        role: "listener" as const,
-        userId: user.id,
-        title: "🔥 Early Access",
-        message: `"${title}" is now available in Early Access.`,
-        link: `/tracks/${trackId}`,
-        isRead: false,
-        createdAt: new Date().toISOString()
-      };
-    });
+const emptyAlbumTrack = (): AlbumTrackDraft => ({
+  title: '',
+  genre: '',
+  lyrics: '',
+  collaborators: '',
+  audio: null,
+  cover: null,
+  releaseDate: '',
+});
 
-  let nextNotifications = [
-    ...notifications,
-    ...newNotifications
-  ];
+const toIsoDateTime = (value: FormDataEntryValue | null, fallback = new Date()): string => {
+  const raw = typeof value === 'string' ? value.trim() : '';
+  if (!raw) return fallback.toISOString();
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? fallback.toISOString() : parsed.toISOString();
+};
 
-  goldFollowers.forEach(user => {
-    const limit = user.preferences.notificationLimit;
-
-    const userNotifications = nextNotifications
-      .filter(n => n.userId === user.id)
-      .sort(
-        (a, b) =>
-          new Date(b.createdAt).getTime() -
-          new Date(a.createdAt).getTime()
-      );
-
-    if (userNotifications.length > limit) {
-      const removeIds = new Set(
-        userNotifications
-          .slice(limit)
-          .map(n => n.id)
-      );
-
-      nextNotifications = nextNotifications.filter(
-        n => !removeIds.has(n.id)
-      );
-    }
+const getAudioDuration = (file: File): Promise<number> =>
+  new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const audio = new Audio(url);
+    const finish = (duration: number) => {
+      URL.revokeObjectURL(url);
+      resolve(Math.max(0, Math.round(duration)));
+    };
+    audio.onloadedmetadata = () => finish(Number.isFinite(audio.duration) ? audio.duration : 0);
+    audio.onerror = () => finish(0);
   });
 
-  setCollection(
-    "notifications",
-    nextNotifications
-  );
-};
+const fileFrom = (value: FormDataEntryValue | null): File | null =>
+  value instanceof File && value.size > 0 ? value : null;
 
 export default function ArtistManagePage() {
   const { currentUser } = useAuth();
-  
   const [mounted, setMounted] = useState(false);
   const [tracks, setTracks] = useState<Track[]>([]);
   const [albums, setAlbums] = useState<Album[]>([]);
   const [artists, setArtists] = useState<Artist[]>([]);
+  const [artist, setArtist] = useState<Artist | null>(null);
+  const [report, setReport] = useState<ArtistReport | null>(null);
   const [editingTrack, setEditingTrack] = useState<Track | null>(null);
   const [releaseType, setReleaseType] = useState<'single' | 'album'>('single');
+  const [albumTracks, setAlbumTracks] = useState<AlbumTrackDraft[]>([emptyAlbumTrack()]);
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<Feedback>(null);
 
-  const [albumTracks, setAlbumTracks] = useState([
-    {
-      title: '',
-      genre: '',
-      lyrics: '',
-      collaborators: '',
-      audio: null as File | null,
-      cover: null as File | null,
-      releaseDate: ''
+  const refreshData = useCallback(async () => {
+    if (!currentUser || currentUser.role !== 'artist') return;
+    try {
+      const [myArtist, ownedTracks, ownedAlbums, publicArtists, artistReport] = await Promise.all([
+        getMyArtist(),
+        listTracks({ owned: true }),
+        listAlbums({ owned: true }),
+        listArtists(),
+        getArtistReport().catch(() => null),
+      ]);
+      setArtist(myArtist);
+      setTracks(ownedTracks);
+      setAlbums(ownedAlbums);
+      setArtists(publicArtists);
+      setReport(artistReport);
+    } catch (error) {
+      setFeedback({ type: 'error', text: error instanceof Error ? error.message : 'Could not load artist data.' });
     }
-  ]);
+  }, [currentUser]);
 
-  const refreshData = async () => {
-    const storedTracks = getCollection('tracks') as Track[];
-    const migratedTracks = await migrateTrackAudioToIndexedDb(storedTracks);
-
-    if (migratedTracks.changed) {
-      setCollection('tracks', migratedTracks.tracks);
-    }
-
-    setTracks(migratedTracks.tracks);
-    setAlbums(getCollection('albums') as Album[]);
-    setArtists(getCollection('artists') as Artist[]);
-  };
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
-    if (!mounted) return;
-
-    const syncReleases = async () => {
-      // 1. Early Access sync
-      const synced = syncExpiredEarlyAccess();
-
-      // 2. ✅ پردازش Release Notifications
-      processReleaseNotifications();
-
-      // 3. ذخیره و به‌روزرسانی state
-      const migratedTracks = await migrateTrackAudioToIndexedDb(synced.tracks as Track[]);
-
-      if (migratedTracks.changed) {
-        setCollection('tracks', migratedTracks.tracks);
-      }
-
-      setTracks(migratedTracks.tracks);
-      setAlbums(synced.albums);
-      setArtists(getCollection('artists') as Artist[]);
-    };
-
-    void refreshData();
-    void syncReleases();
-
-    const timer = window.setInterval(() => void syncReleases(), 30000);
-    return () => window.clearInterval(timer);
-  }, [mounted]);
-
-  useEffect(() => {
-    if (!mounted) return;
-
-    const handleStorageUpdate = (event: CustomEvent) => {
-      const { key } = event.detail;
-      if (key === 'tracks' || key === 'albums' || key === 'artists' || key === 'reset') {
-        void refreshData();
-      }
-    };
-
-    window.addEventListener('storage-update', handleStorageUpdate as EventListener);
-
-    return () => {
-      window.removeEventListener('storage-update', handleStorageUpdate as EventListener);
-    };
-  }, [mounted]);
-
-  const artist = currentUser?.artistId
-    ? artists.find((item) => item.id === currentUser.artistId)
-    : null;
+  useEffect(() => setMounted(true), []);
+  useEffect(() => { if (mounted) void refreshData(); }, [mounted, refreshData]);
 
   const artistTracks = useMemo(
-    () => (artist ? tracks.filter((track) => track.artistId === artist.id) : []),
+    () => (artist ? tracks.filter((track) => track.artistId === artist.id) : tracks),
     [artist, tracks]
   );
-  
-  const addAlbumTrack = () => {
-    setAlbumTracks((prev) => [
-      ...prev,
-      {
-        title: '',
-        genre: '',
-        lyrics: '',
-        collaborators: '',
-        audio: null,
-        cover: null,
-        releaseDate: ''
-      }
-    ]);
+
+  const addAlbumTrack = () => setAlbumTracks((prev) => [...prev, emptyAlbumTrack()]);
+
+  const totalStreams = report?.streams ?? artistTracks.reduce((sum, track) => sum + track.streams, 0);
+  const totalListeners = report?.uniqueListeners ?? artistTracks.reduce((sum, track) => sum + track.listeners, 0);
+  const mockIncome = report?.reward ?? 0;
+  const showAnalytics = currentUser ? canSeeAnalytics(currentUser.role, currentUser.subscription) : false;
+
+  const collaboratorIds = (raw: string): string[] => {
+    const names = raw.split(',').map((item) => item.trim().toLocaleLowerCase()).filter(Boolean);
+    return names.map((name) => artists.find((candidate) => candidate.name.toLocaleLowerCase() === name)?.id)
+      .filter((id): id is string => Boolean(id));
   };
-  
-  const totalStreams = artistTracks.reduce((sum, track) => sum + track.streams, 0);
-  const totalListeners = artistTracks.reduce((sum, track) => sum + track.listeners, 0);
-  const mockIncome = totalStreams * 900;
-  const showAnalytics = currentUser
-  ? canSeeAnalytics(
-      currentUser.role,
-      currentUser.subscription
-    )
-  : false;
+
+  const addCollaborators = (payload: FormData, raw: string) => {
+    collaboratorIds(raw).forEach((id) => payload.append('collaborators', id));
+  };
+
+  const addReleaseTiming = (payload: FormData, releaseDate: string) => {
+    payload.set('releaseDate', releaseDate);
+    const releaseTime = new Date(releaseDate).getTime();
+    if (releaseTime > Date.now()) payload.set('earlyAccessStartedAt', new Date().toISOString());
+  };
 
   const editTrack = (track: Track) => {
+    setReleaseType('single');
     setEditingTrack(track);
+    setFeedback(null);
+    window.setTimeout(() => document.querySelector('form.form')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
   };
 
-  if (!mounted) {
-    return <AppShell><div /></AppShell>;
-  }
-
+  if (!mounted) return <AppShell><div /></AppShell>;
   if (!currentUser) return <AppShell><div /></AppShell>;
 
   if (!canManageWorks(currentUser)) {
@@ -222,280 +146,121 @@ export default function ArtistManagePage() {
 
   const publish = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-
-    if (!artist) return;
+    if (!artist || submitting) return;
 
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
+    const type = String(form.get('type') || releaseType) as 'album' | 'single';
+    setSubmitting(true);
+    setFeedback(null);
 
-    const type = String(form.get('type')) as 'album' | 'single';
-    const earlyAccessMeta = createEarlyAccessMeta();
+    try {
+      if (editingTrack) {
+        const payload = new FormData();
+        const title = String(form.get('title') || '').trim();
+        if (!title) throw new Error('Track title is required.');
+        payload.set('title', title);
+        payload.set('genre', String(form.get('genre') || '').trim());
+        payload.set('lyrics', String(form.get('lyrics') || ''));
+        payload.set('publicationState', 'published');
+        addCollaborators(payload, String(form.get('collaborators') || ''));
 
-    const fileToDataUrl = (file: File): Promise<string> =>
-      new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.readAsDataURL(file);
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = reject;
-      });
-
-    const getAudioDuration = async (source: string): Promise<number> => {
-      const url = await getMediaUrl(source);
-      const shouldRevoke = url.startsWith('blob:');
-
-      return new Promise((resolve) => {
-        const audio = new Audio(url);
-        audio.onloadedmetadata = () => {
-          if (shouldRevoke) URL.revokeObjectURL(url);
-          resolve(Math.round(audio.duration));
-        };
-        audio.onerror = () => {
-          if (shouldRevoke) URL.revokeObjectURL(url);
-          resolve(0);
-        };
-      });
-    };
-
-    if (editingTrack) {
-      const title = String(form.get('title'));
-      const genre = String(form.get('genre'));
-      const lyrics = String(form.get('lyrics'));
-      const collaborators = String(form.get('collaborators'))
-        .split(',')
-        .map((x) => x.trim())
-        .filter(Boolean);
-      const releaseDate = String(form.get('releaseDate')) || new Date().toISOString().slice(0, 16);
-      const audioFile = form.get('audio');
-      const coverFile = form.get('cover');
-
-      let newCoverUrl = editingTrack.coverUrl;
-      let newAudioUrl = editingTrack.audioUrl;
-      let newDuration = editingTrack.duration;
-
-      if (coverFile instanceof File && coverFile.size > 0) {
-        newCoverUrl = await fileToDataUrl(coverFile);
-      }
-
-      if (audioFile instanceof File && audioFile.size > 0) {
-        newAudioUrl = await saveMediaFile(audioFile, 'audio');
-        newDuration = await getAudioDuration(newAudioUrl);
-      }
-
-      const updatedTracks = tracks.map((t) =>
-        t.id === editingTrack.id
-          ? {
-              ...t,
-              title,
-              genre,
-              lyrics,
-              collaborators,
-              releaseDate,
-              coverUrl: newCoverUrl,
-              audioUrl: newAudioUrl,
-              duration: newDuration,
-            }
-          : t
-      );
-
-      setTracks(updatedTracks);
-      setCollection("tracks", updatedTracks);
-
-      if (newAudioUrl !== editingTrack.audioUrl) {
-        void deleteStoredMedia(editingTrack.audioUrl);
-      }
-
-      setEditingTrack(null);
-      formElement.reset();
-      return;
-    }
-    
-    if (type === "album") {
-      const albumId = newId("album");
-      const albumTitle = String(form.get('albumTitle'));
-      const albumGenre = String(form.get('albumGenre'));
-      const albumReleaseDate = String(form.get('albumReleaseDate')) || new Date().toISOString().slice(0, 16);
-      const albumCoverFile = form.get('albumCover');
-      const albumCoverUrl = albumCoverFile instanceof File && albumCoverFile.size > 0 ? await fileToDataUrl(albumCoverFile) : "";
-
-      const createdTracks: Track[] = [];
-
-      for (let i = 0; i < albumTracks.length; i++) {
-        const trackTitle = String(form.get(`trackTitle-${i}`));
-        const trackGenre = String(form.get(`trackGenre-${i}`));
-        const trackLyrics = String(form.get(`trackLyrics-${i}`));
-
-        const trackCollaborators = String(
-          form.get(`trackCollaborators-${i}`)
-        )
-          .split(",")
-          .map((x) => x.trim())
-          .filter(Boolean);
-
-        const trackReleaseDate =
-          String(form.get(`trackReleaseDate-${i}`)) ||
-          albumReleaseDate;
-
-        const audio = form.get(`trackAudio-${i}`);
-        const cover = form.get(`trackCover-${i}`);
-
-        let trackAudioUrl = "";
-
-        if (audio instanceof File && audio.size > 0) {
-          trackAudioUrl = await saveMediaFile(audio, 'audio');
+        const releaseDate = toIsoDateTime(form.get('releaseDate'), new Date(editingTrack.releaseDate));
+        addReleaseTiming(payload, releaseDate);
+        const cover = fileFrom(form.get('cover'));
+        const audio = fileFrom(form.get('audio'));
+        if (cover) payload.set('cover', cover);
+        if (audio) {
+          payload.set('audio', audio);
+          payload.set('duration', String(await getAudioDuration(audio)));
         }
 
-        const trackDuration =
-          trackAudioUrl
-            ? await getAudioDuration(trackAudioUrl)
-            : 0;
+        await updateTrack(editingTrack.id, payload);
+        setEditingTrack(null);
+        setFeedback({ type: 'success', text: 'Track changes were saved.' });
+      } else if (type === 'single') {
+        const audio = fileFrom(form.get('audio'));
+        const title = String(form.get('title') || '').trim();
+        if (!title) throw new Error('Track title is required.');
+        if (!audio) throw new Error('Please select an audio file.');
 
-        const trackCoverUrl =
-          cover instanceof File && cover.size > 0
-            ? await fileToDataUrl(cover)
-            : albumCoverUrl;
+        const payload = new FormData();
+        payload.set('title', title);
+        payload.set('genre', String(form.get('genre') || '').trim());
+        payload.set('lyrics', String(form.get('lyrics') || ''));
+        payload.set('audio', audio);
+        payload.set('duration', String(await getAudioDuration(audio)));
+        payload.set('publicationState', 'published');
+        addCollaborators(payload, String(form.get('collaborators') || ''));
+        addReleaseTiming(payload, toIsoDateTime(form.get('releaseDate')));
+        const cover = fileFrom(form.get('cover'));
+        if (cover) payload.set('cover', cover);
+        await createTrack(payload);
+        setFeedback({ type: 'success', text: 'The single was published successfully.' });
+      } else {
+        const albumTitle = String(form.get('albumTitle') || '').trim();
+        if (!albumTitle) throw new Error('Album title is required.');
+        const albumReleaseDate = toIsoDateTime(form.get('albumReleaseDate'));
+        const albumPayload = new FormData();
+        albumPayload.set('title', albumTitle);
+        albumPayload.set('genre', String(form.get('albumGenre') || '').trim());
+        albumPayload.set('releaseDate', albumReleaseDate);
+        albumPayload.set('type', 'album');
+        albumPayload.set('publicationState', 'published');
+        const albumCover = fileFrom(form.get('albumCover'));
+        if (albumCover) albumPayload.set('cover', albumCover);
 
-        createdTracks.push({
-          id: newId("track"),
-          albumId,
-          artistId: artist.id,
-          title: trackTitle,
-          genre: trackGenre,
-          lyrics: trackLyrics,
-          collaborators: trackCollaborators,
-          coverUrl: trackCoverUrl,
-          audioUrl: trackAudioUrl,
-          duration: trackDuration,
-          releaseDate: trackReleaseDate,
-          releaseDateTime: trackReleaseDate,
-          earlyAccessNotified: false,
-          releaseNotified: false,
-          releaseNotifiedUserIds: [],
-          ...earlyAccessMeta,
-          listeners: 0,
-          streams: 0
-        });
+        const createdAlbum = await createAlbum(albumPayload);
+        const createdTrackIds: string[] = [];
+        try {
+          for (let index = 0; index < albumTracks.length; index += 1) {
+            const title = String(form.get(`trackTitle-${index}`) || '').trim();
+            const audio = fileFrom(form.get(`trackAudio-${index}`));
+            if (!title) throw new Error(`Track ${index + 1} needs a title.`);
+            if (!audio) throw new Error(`Track ${index + 1} needs an audio file.`);
+            const payload = new FormData();
+            payload.set('title', title);
+            payload.set('albumId', createdAlbum.id);
+            payload.set('genre', String(form.get(`trackGenre-${index}`) || form.get('albumGenre') || '').trim());
+            payload.set('lyrics', String(form.get(`trackLyrics-${index}`) || ''));
+            payload.set('audio', audio);
+            payload.set('duration', String(await getAudioDuration(audio)));
+            payload.set('publicationState', 'published');
+            addCollaborators(payload, String(form.get(`trackCollaborators-${index}`) || ''));
+            addReleaseTiming(payload, toIsoDateTime(form.get(`trackReleaseDate-${index}`), new Date(albumReleaseDate)));
+            const cover = fileFrom(form.get(`trackCover-${index}`));
+            if (cover) payload.set('cover', cover);
+            const createdTrack = await createTrack(payload);
+            createdTrackIds.push(createdTrack.id);
+          }
+        } catch (error) {
+          await Promise.allSettled(createdTrackIds.map((id) => deleteTrack(id)));
+          await deleteAlbum(createdAlbum.id).catch(() => undefined);
+          throw error;
+        }
+        setAlbumTracks([emptyAlbumTrack()]);
+        setFeedback({ type: 'success', text: 'The album and its tracks were published successfully.' });
       }
 
-      const album: Album = {
-        id: albumId,
-        title: albumTitle,
-        artistId: artist.id,
-        coverUrl: albumCoverUrl,
-        releaseDate: albumReleaseDate,
-        releaseDateTime: albumReleaseDate,
-        earlyAccessNotified: false,
-        releaseNotified: false,
-        ...earlyAccessMeta,
-        genre: albumGenre,
-        type: "album",
-        trackIds: createdTracks.map((t) => t.id)
-      };
-
-      const nextTracks = [...tracks, ...createdTracks];
-      const nextAlbums = [...albums, album];
-
-      setTracks(nextTracks);
-      setAlbums(nextAlbums);
-
-      setCollection("tracks", nextTracks);
-      setCollection("albums", nextAlbums);
-
-      createdTracks.forEach(track => {
-        createEarlyAccessNotifications(
-          artist.id,
-          track.title,
-          track.id
-        );
-      });
-
       formElement.reset();
-      setAlbumTracks([
-        {
-          title: "",
-          genre: "",
-          lyrics: "",
-          collaborators: "",
-          audio: null,
-          cover: null,
-          releaseDate: ""
-        }
-      ]);
-
-      return;
+      setReleaseType('single');
+      await refreshData();
+    } catch (error) {
+      setFeedback({ type: 'error', text: error instanceof Error ? error.message : 'The release could not be saved.' });
+    } finally {
+      setSubmitting(false);
     }
-    
-    const title = String(form.get('title'));
-    const genre = String(form.get('genre'));
-    const lyrics = String(form.get('lyrics'));
-    const collaborators = String(form.get('collaborators'))
-      .split(',')
-      .map((x) => x.trim())
-      .filter(Boolean);
-    const releaseDate = String(form.get('releaseDate')) || new Date().toISOString().slice(0, 16);
-    const audioFile = form.get('audio');
-    const coverFile = form.get('cover');
-
-    let audioUrl = "";
-
-    if (audioFile instanceof File && audioFile.size > 0) {
-      audioUrl = await saveMediaFile(audioFile, 'audio');
-    }
-
-    const duration = audioUrl ? await getAudioDuration(audioUrl) : 0;
-    const coverUrl = coverFile instanceof File && coverFile.size > 0 ? await fileToDataUrl(coverFile) : "";
-
-    const track: Track = {
-      id: newId('track'),
-      title,
-      artistId: artist.id,
-      coverUrl,
-      audioUrl,
-      duration,
-      releaseDate,
-      releaseDateTime: releaseDate,
-      earlyAccessNotified: false,
-      releaseNotified: false,
-      releaseNotifiedUserIds: [],
-      ...earlyAccessMeta,
-      listeners: 0,
-      streams: 0,
-      lyrics,
-      genre,
-      collaborators,
-    };
-      
-    const nextTracks = [...tracks, track];
-
-    setTracks(nextTracks);
-    setCollection('tracks', nextTracks);
-
-    createEarlyAccessNotifications(
-      artist.id,
-      track.title,
-      track.id
-    );
-
-    formElement.reset();
-    setEditingTrack(null);
   };
 
-  const removeTrack = (trackId: string) => {
-    const removedTrack = tracks.find((t) => t.id === trackId);
-    const nextTracks = tracks.filter((t) => t.id !== trackId);
-
-    void deleteStoredMedia(removedTrack?.audioUrl);
-
-    const nextAlbums = albums
-      .map((album) => ({
-        ...album,
-        trackIds: album.trackIds.filter((id) => id !== trackId),
-      }))
-      .filter((album) => album.trackIds.length > 0);
-
-    setTracks(nextTracks);
-    setAlbums(nextAlbums);
-    setCollection('tracks', nextTracks);
-    setCollection('albums', nextAlbums);
+  const removeTrack = async (trackId: string) => {
+    if (!window.confirm('Delete or unpublish this track?')) return;
+    try {
+      await deleteTrack(trackId);
+      setFeedback({ type: 'success', text: 'The track was deleted.' });
+      await refreshData();
+    } catch (error) {
+      setFeedback({ type: 'error', text: error instanceof Error ? error.message : 'The track could not be deleted.' });
+    }
   };
 
   return (
@@ -536,7 +301,9 @@ export default function ArtistManagePage() {
       <section className="card" style={{ marginTop: 22 }}>
         <h2>Publish a new release</h2>
 
-        <form className="form" onSubmit={publish}>
+        {feedback ? <p className={feedback.type === "error" ? "error-text" : "success-text"}>{feedback.text}</p> : null}
+
+        <form key={`${editingTrack?.id ?? "new"}-${releaseType}`} className="form" onSubmit={publish}>
           <div className="form-grid">
             <div className="form-row">
               <label className="label">Album / Single title</label>
@@ -621,7 +388,7 @@ export default function ArtistManagePage() {
                   <input
                     className="input"
                     name="collaborators"
-                    defaultValue={editingTrack?.collaborators?.join(', ') ?? ''}
+                    defaultValue={editingTrack?.collaboratorNames?.join(', ') ?? ''}
                   />
                 </div>
               </>
@@ -741,8 +508,8 @@ export default function ArtistManagePage() {
             )}
           </div>
 
-          <button className="btn primary" style={{ marginTop: 20 }}>
-            {editingTrack ? "Save changes" : "Publish"}
+          <button className="btn primary" style={{ marginTop: 20 }} disabled={submitting}>
+            {submitting ? "Saving..." : editingTrack ? "Save changes" : "Publish"}
           </button>
         </form>
       </section>

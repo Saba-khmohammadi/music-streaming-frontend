@@ -7,105 +7,92 @@ import Modal from '@/components/Modal';
 import PageHeader from '@/components/PageHeader';
 import TrackCard from '@/components/TrackCard';
 import { useAuth } from '@/context/AuthContext';
-import { getPublicAlbums, getPublicTracks, syncExpiredEarlyAccess } from '@/lib/earlyAccess';
 import { filterAlbums, filterTracks, sortAlbums, sortTracks, type SortMode } from '@/lib/search';
-import { getCollection, setCollection } from '@/lib/storage';
-import type { Album, Artist, Playlist, Track } from '@/types/domain';
+import { listAlbums } from '@/lib/api/albums';
+import { listTracks } from '@/lib/api/tracks';
+import { addTracks, listPlaylists } from '@/lib/api/playlists';
+import type { Album, Playlist, Track } from '@/types/domain';
 
 export default function LibraryPage() {
-  const { currentUser } = useAuth();
+  const { currentUser, artists } = useAuth();
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortMode>('listeners');
   const [selectedTrack, setSelectedTrack] = useState<Track | null>(null);
-  const [playlists, setPlaylists] = useState<Playlist[]>(getCollection('playlists'));
+  const [playlists, setPlaylists] = useState<Playlist[]>([]);
+  const [tracks, setTracks] = useState<Track[]>([]);
+  const [albums, setAlbums] = useState<Album[]>([]);
   const [targetPlaylistId, setTargetPlaylistId] = useState<string | null>(null);
   const [playlistMessage, setPlaylistMessage] = useState('');
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    syncExpiredEarlyAccess();
-    const timer = window.setInterval(() => {
-      syncExpiredEarlyAccess();
-      setNow(Date.now());
-    }, 1000);
-
-    return () => window.clearInterval(timer);
-  }, []);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     setTargetPlaylistId(new URLSearchParams(window.location.search).get('playlistId'));
+    void Promise.all([listAlbums(), listTracks(), listPlaylists()])
+      .then(([nextAlbums, nextTracks, nextPlaylists]) => {
+        setAlbums(nextAlbums);
+        setTracks(nextTracks);
+        setPlaylists(nextPlaylists);
+      })
+      .catch((reason) => setError(reason instanceof Error ? reason.message : 'Could not load library.'));
   }, []);
 
-  const artists = getCollection('artists') as Artist[];
-  const tracks = getCollection('tracks') as Track[];
-  const albums = getCollection('albums') as Album[];
-
-  const publicAlbums = useMemo(() => getPublicAlbums(albums, now), [albums, now]);
-  const publicTracks = useMemo(() => getPublicTracks(tracks, albums, now), [albums, now, tracks]);
-
   const visibleTracks = useMemo(
-    () => sortTracks(filterTracks(publicTracks, artists, query), sort),
-    [artists, publicTracks, query, sort]
+    () => sortTracks(filterTracks(tracks, artists, query), sort),
+    [artists, tracks, query, sort]
   );
   const visibleAlbums = useMemo(
-    () => sortAlbums(filterAlbums(publicAlbums, artists, query), sort, publicTracks),
-    [artists, publicAlbums, publicTracks, query, sort]
+    () => sortAlbums(filterAlbums(albums, artists, query), sort, tracks),
+    [artists, albums, tracks, query, sort]
   );
 
   const myPlaylists = currentUser ? playlists.filter((playlist) => playlist.ownerId === currentUser.id) : [];
   const targetPlaylist = targetPlaylistId ? myPlaylists.find((playlist) => playlist.id === targetPlaylistId) : undefined;
-
-  const persistPlaylists = (next: Playlist[]) => {
-    setPlaylists(next);
-    setCollection('playlists', next);
-  };
 
   const showPlaylistMessage = (message: string) => {
     setPlaylistMessage(message);
     window.setTimeout(() => setPlaylistMessage(''), 2500);
   };
 
-  const addTrackToTargetPlaylist = (track: Track) => {
+  const addTrackToTargetPlaylist = async (track: Track) => {
     if (!targetPlaylist || !currentUser) {
       setSelectedTrack(track);
       return;
     }
-
     if (targetPlaylist.trackIds.includes(track.id)) {
       showPlaylistMessage(`"${track.title}" is already in "${targetPlaylist.title}".`);
       return;
     }
-
-    const next = playlists.map((playlist) =>
-      playlist.id === targetPlaylist.id && playlist.ownerId === currentUser.id
-        ? { ...playlist, trackIds: [...playlist.trackIds, track.id], updatedAt: new Date().toISOString() }
-        : playlist
-    );
-
-    persistPlaylists(next);
-    showPlaylistMessage(`"${track.title}" added to "${targetPlaylist.title}".`);
+    try {
+      const updated = await addTracks(targetPlaylist.id, [track.id]);
+      setPlaylists((items) => items.map((playlist) => playlist.id === updated.id ? updated : playlist));
+      showPlaylistMessage(`"${track.title}" added to "${targetPlaylist.title}".`);
+    } catch (reason) {
+      showPlaylistMessage(reason instanceof Error ? reason.message : 'Could not add the track.');
+    }
   };
 
-  const addToPlaylist = (event: FormEvent<HTMLFormElement>) => {
+  const addToPlaylist = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!selectedTrack || !currentUser) return;
     const form = new FormData(event.currentTarget);
     const ids = form.getAll('playlistIds').map(String);
-    const next = playlists.map((playlist) =>
-      playlist.ownerId === currentUser.id && ids.includes(playlist.id) && !playlist.trackIds.includes(selectedTrack.id)
-        ? { ...playlist, trackIds: [...playlist.trackIds, selectedTrack.id], updatedAt: new Date().toISOString() }
-        : playlist
-    );
-    persistPlaylists(next);
-    setSelectedTrack(null);
+    try {
+      const updated = await Promise.all(ids.map((id) => addTracks(id, [selectedTrack.id])));
+      setPlaylists((items) => items.map((playlist) => updated.find((item) => item.id === playlist.id) ?? playlist));
+      setSelectedTrack(null);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not update playlists.');
+    }
   };
 
   return (
     <AppShell>
       <PageHeader
         title="Albums and Singles"
-        description="Search public releases by title, artist name, or genre. New uploads stay in Early Access for Gold users for the first two minutes."
+        description="Search public releases by title, artist name, or genre. New uploads stay in Early Access for Gold users before public release."
       />
+
+      {error ? <div className="card" style={{ borderColor: 'rgba(239,68,68,.45)', marginBottom: 16 }}>{error}</div> : null}
 
       {targetPlaylist ? (
         <section className="card" style={{ marginBottom: 16 }}>
@@ -133,7 +120,7 @@ export default function LibraryPage() {
             track={track}
             queueIds={visibleTracks.map((item) => item.id)}
             action={
-              <button className="btn secondary" onClick={() => addTrackToTargetPlaylist(track)}>
+              <button className="btn secondary" onClick={() => void addTrackToTargetPlaylist(track)}>
                 <i className="fas fa-plus"></i> {targetPlaylist ? `Add to ${targetPlaylist.title}` : 'Add to playlist'}
               </button>
             }

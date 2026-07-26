@@ -1,0 +1,15 @@
+Django==5.2.4
+djangorestframework==3.16.0
+djangorestframework-simplejwt==5.5.0
+django-filter==25.1
+django-cors-headers==4.7.0
+drf-spectacular==0.28.0
+Pillow==11.3.0
+psycopg[binary]==3.2.9
+python-dateutil==2.9.0.post0
+requests==2.32.4
+pytest==8.4.1
+pytest-django==4.11.1
+pytest-cov==6.2.1
+ruff==0.12.4
+gunicorn==23.0.0

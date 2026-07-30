@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { authorizePlayback, listTracks } from '@/lib/api/tracks';
+import { authorizePlayback, getTrack, listTracks } from '@/lib/api/tracks';
 import { ApiError } from '@/lib/api/types';
 import type { RepeatMode, Track } from '@/types/domain';
 
@@ -135,12 +135,18 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, [currentTrackId, queueIds, volume, repeatMode, shuffle]);
 
   const playTrack = useCallback(async (trackId: string, requestedQueue: string[] = []) => {
-    const track = tracks.find((item) => item.id === trackId);
-    if (!track || !audioRef.current) return;
+    if (!audioRef.current) return;
     setPlaybackNotice('');
     try {
+      let track = tracks.find((item) => item.id === trackId);
+      let availableTracks = tracks;
+      if (!track) {
+        track = await getTrack(trackId);
+        availableTracks = [track, ...tracks.filter((item) => item.id !== trackId)];
+        setTracks(availableTracks);
+      }
       const authorization = await authorizePlayback(trackId);
-      const nextQueue = requestedQueue.length ? requestedQueue : queueIds.length ? queueIds : tracks.map((item) => item.id);
+      const nextQueue = requestedQueue.length ? requestedQueue : queueIds.length ? queueIds : availableTracks.map((item) => item.id);
       setQueueIds(nextQueue.includes(trackId) ? nextQueue : [trackId, ...nextQueue]);
       setCurrentTrackId(trackId);
       setProgress(0);

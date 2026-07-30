@@ -4,27 +4,32 @@ import mimetypes
 
 from django.contrib.auth import authenticate, password_validation
 from django.db import transaction
+from django.db.models import Count
 from django.utils import timezone
 from rest_framework import serializers
 
 from core.models import (
     Album,
+    ArtistFollow,
     ArtistProfile,
     ArtistSampleWork,
     MonthlyPayout,
     Notification,
     PaymentTransaction,
     Playlist,
+    PlaylistTrack,
     StreamEvent,
+    Subscription,
     SubscriptionPlan,
     Ticket,
     TicketMessage,
     Track,
     TrackCollaborator,
     User,
+    UserFollow,
     UserPreference,
 )
-from core.services.notifications import notify_roles
+from core.services.notifications import ensure_artist_verification_notifications
 from core.services.releases import notify_release
 from core.services.subscriptions import get_effective_subscription
 from core.validators import validate_artist_sample, validate_audio, validate_image
@@ -59,6 +64,7 @@ class UserSerializer(serializers.ModelSerializer):
     followedUserIds = serializers.SerializerMethodField()
     dailyStreams = serializers.SerializerMethodField()
     verifiedArtist = serializers.SerializerMethodField()
+    artistStatus = serializers.SerializerMethodField()
     artistId = serializers.SerializerMethodField()
     subscription = serializers.SerializerMethodField()
     preferences = UserPreferenceSerializer(read_only=True)
@@ -81,6 +87,7 @@ class UserSerializer(serializers.ModelSerializer):
             "followedUserIds",
             "dailyStreams",
             "verifiedArtist",
+            "artistStatus",
             "artistId",
             "preferences",
         ]
@@ -96,6 +103,7 @@ class UserSerializer(serializers.ModelSerializer):
             "followedUserIds",
             "dailyStreams",
             "verifiedArtist",
+            "artistStatus",
             "artistId",
         ]
 
@@ -128,6 +136,9 @@ class UserSerializer(serializers.ModelSerializer):
 
     def get_verifiedArtist(self, obj):
         return bool(hasattr(obj, "artist_profile") and obj.artist_profile.verified)
+
+    def get_artistStatus(self, obj):
+        return obj.artist_profile.status if hasattr(obj, "artist_profile") else None
 
     def get_artistId(self, obj):
         return str(obj.artist_profile.id) if hasattr(obj, "artist_profile") else None
@@ -264,16 +275,13 @@ class ArtistRegistrationSerializer(serializers.Serializer):
             user=user,
             stage_name=validated_data["artistName"],
             biography=validated_data.get("biography", ""),
+            status=ArtistProfile.Status.PENDING,
+            verified_at=None,
         )
         for sample in samples:
             ArtistSampleWork.objects.create(artist=profile, file=sample, display_name=sample.name)
-        notify_roles(
-            roles=[User.Role.SUPPORT, User.Role.ADMIN],
-            title="New artist verification request",
-            message=f"{profile.stage_name} submitted an artist account request.",
-            notification_type=Notification.Type.VERIFICATION,
-            link=f"/dashboard?artist={profile.id}",
-        )
+        ensure_artist_verification_notifications(profile)
+        user.refresh_from_db()
         return user
 
 
@@ -292,15 +300,22 @@ class LoginSerializer(serializers.Serializer):
 class ArtistSampleSerializer(serializers.ModelSerializer):
     name = serializers.CharField(source="display_name")
     fileUrl = serializers.SerializerMethodField()
+    downloadUrl = serializers.SerializerMethodField()
     mimeType = serializers.SerializerMethodField()
     size = serializers.SerializerMethodField()
+    uploadedAt = serializers.DateTimeField(source="created_at", read_only=True)
 
     class Meta:
         model = ArtistSampleWork
-        fields = ["id", "name", "fileUrl", "mimeType", "size"]
+        fields = ["id", "name", "fileUrl", "downloadUrl", "mimeType", "size", "uploadedAt"]
 
     def get_fileUrl(self, obj):
         return file_url(self.context.get("request"), obj.file)
+
+    def get_downloadUrl(self, obj):
+        request = self.context.get("request")
+        path = f"/api/v1/artists/{obj.artist_id}/samples/{obj.id}/download/"
+        return request.build_absolute_uri(path) if request else path
 
     def get_mimeType(self, obj):
         return (mimetypes.guess_type(obj.file.name)[0] or "application/octet-stream") if obj.file else ""
@@ -324,6 +339,8 @@ class ArtistSerializer(serializers.ModelSerializer):
     sampleWorks = serializers.SerializerMethodField()
     sampleWorkFiles = serializers.SerializerMethodField()
     rejectionReason = serializers.CharField(source="rejection_reason", read_only=True)
+    submittedAt = serializers.DateTimeField(source="created_at", read_only=True)
+    sampleCount = serializers.SerializerMethodField()
 
     class Meta:
         model = ArtistProfile
@@ -340,6 +357,8 @@ class ArtistSerializer(serializers.ModelSerializer):
             "monthlyStreams",
             "sampleWorks",
             "sampleWorkFiles",
+            "sampleCount",
+            "submittedAt",
             "rejectionReason",
         ]
         read_only_fields = ["status"]
@@ -395,6 +414,9 @@ class ArtistSerializer(serializers.ModelSerializer):
                 or obj.user_id == request.user.id
             )
         )
+
+    def get_sampleCount(self, obj):
+        return obj.sample_works.count()
 
     def get_sampleWorks(self, obj):
         if self._can_view_samples(obj):
@@ -567,9 +589,10 @@ class TrackSerializer(serializers.ModelSerializer):
         return [artist.stage_name for artist in obj.collaborators.all()]
 
     def get_audioUrl(self, obj):
-        # Audio bytes require a short-lived token returned by POST /tracks/{id}/play/.
-        # Keeping this field empty preserves the frontend DTO without exposing a reusable direct URL.
-        return ""
+        request = self.context.get("request")
+        if not request:
+            return f"/api/v1/tracks/{obj.id}/stream/"
+        return request.build_absolute_uri(f"/api/v1/tracks/{obj.id}/stream/")
 
     def validate_albumId(self, album):
         request = self.context["request"]

@@ -8,6 +8,7 @@ import EmptyState from '@/components/EmptyState';
 import PageHeader from '@/components/PageHeader';
 import TrackCard from '@/components/TrackCard';
 import { useAuth } from '@/context/AuthContext';
+import { usePlayer } from '@/context/PlayerContext';
 import { canManageWorks, canSeeAnalytics } from '@/lib/rules';
 import { formatCurrency, formatNumber } from '@/lib/format';
 import { createAlbum, deleteAlbum, listAlbums } from '@/lib/api/albums';
@@ -61,7 +62,8 @@ const fileFrom = (value: FormDataEntryValue | null): File | null =>
   value instanceof File && value.size > 0 ? value : null;
 
 export default function ArtistManagePage() {
-  const { currentUser } = useAuth();
+  const { currentUser, refreshSession } = useAuth();
+  const { refreshTracks } = usePlayer();
   const [mounted, setMounted] = useState(false);
   const [tracks, setTracks] = useState<Track[]>([]);
   const [albums, setAlbums] = useState<Album[]>([]);
@@ -75,7 +77,7 @@ export default function ArtistManagePage() {
   const [feedback, setFeedback] = useState<Feedback>(null);
 
   const refreshData = useCallback(async () => {
-    if (!currentUser || currentUser.role !== 'artist') return;
+    if (!currentUser || !canManageWorks(currentUser)) return;
     try {
       const [myArtist, ownedTracks, ownedAlbums, publicArtists, artistReport] = await Promise.all([
         getMyArtist(),
@@ -95,6 +97,9 @@ export default function ArtistManagePage() {
   }, [currentUser]);
 
   useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    if (mounted && currentUser?.role === 'artist') void refreshSession();
+  }, [currentUser?.id, currentUser?.role, mounted, refreshSession]);
   useEffect(() => { if (mounted) void refreshData(); }, [mounted, refreshData]);
 
   const artistTracks = useMemo(
@@ -244,7 +249,7 @@ export default function ArtistManagePage() {
 
       formElement.reset();
       setReleaseType('single');
-      await refreshData();
+      await Promise.allSettled([refreshData(), refreshTracks()]);
     } catch (error) {
       setFeedback({ type: 'error', text: error instanceof Error ? error.message : 'The release could not be saved.' });
     } finally {
@@ -257,7 +262,7 @@ export default function ArtistManagePage() {
     try {
       await deleteTrack(trackId);
       setFeedback({ type: 'success', text: 'The track was deleted.' });
-      await refreshData();
+      await Promise.allSettled([refreshData(), refreshTracks()]);
     } catch (error) {
       setFeedback({ type: 'error', text: error instanceof Error ? error.message : 'The track could not be deleted.' });
     }

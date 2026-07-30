@@ -159,4 +159,3 @@ EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "false").lower() == "true"
 EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "15"))
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "noreply@example.com")
 RECOVERY_PASSWORD_DIGITS = max(6, int(os.getenv("RECOVERY_PASSWORD_DIGITS", "8")))
-PLAYBACK_TOKEN_MAX_AGE_SECONDS = int(os.getenv("PLAYBACK_TOKEN_MAX_AGE_SECONDS", "900"))

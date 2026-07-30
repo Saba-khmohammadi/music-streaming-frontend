@@ -49,4 +49,6 @@ Write-Host 'API docs: http://localhost:8000/api/docs/' -ForegroundColor Green
 Write-Host 'Health:   http://localhost:8000/api/v1/health/' -ForegroundColor Green
 Write-Host ''
 Write-Host 'Demo admin: admin@example.com / Password123!' -ForegroundColor Cyan
+Write-Host 'Demo artist: artist@example.com / Password123!' -ForegroundColor Cyan
+Write-Host 'Mock artists: arash.artist@example.com, nila.artist@example.com, sepehr.artist@example.com / Password123!' -ForegroundColor Cyan
 Write-Host 'If a service is not healthy, run: .\CHECK_WINDOWS.ps1' -ForegroundColor Cyan

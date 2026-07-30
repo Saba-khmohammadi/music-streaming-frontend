@@ -5,8 +5,8 @@ from datetime import timedelta
 import pytest
 from django.utils import timezone
 
-from core.models import Playlist, StreamEvent, Subscription
-from core.services.subscriptions import calculate_amount, get_effective_subscription
+from core.models import Playlist, StreamEvent, Subscription, Track
+from core.services.subscriptions import activate_paid_subscription, calculate_amount, get_effective_subscription
 from core.tests.conftest import activate_plan, audio_file, image_file
 
 pytestmark = pytest.mark.django_db
@@ -39,6 +39,24 @@ def test_unverified_artist_cannot_publish(api_client, pending_artist):
         format="multipart",
     )
     assert response.status_code == 403
+
+
+def test_unverified_artist_cannot_open_owned_track_data(api_client, pending_artist):
+    user, _ = pending_artist
+    api_client.force_authenticate(user)
+    assert api_client.get("/api/v1/tracks/?owned=true").status_code == 403
+
+
+def test_unverified_artist_cannot_open_owned_album_data(api_client, pending_artist):
+    user, _ = pending_artist
+    api_client.force_authenticate(user)
+    assert api_client.get("/api/v1/albums/?owned=true").status_code == 403
+
+
+def test_unverified_artist_cannot_open_artist_report(api_client, pending_artist):
+    user, _ = pending_artist
+    api_client.force_authenticate(user)
+    assert api_client.get("/api/v1/reports/artist/").status_code == 403
 
 
 def test_artist_cannot_edit_another_artists_track(api_client, approved_artist, other_artist, public_track):

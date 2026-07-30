@@ -69,24 +69,19 @@ def admin_aggregate(month: date | None = None) -> dict:
     month = normalize_month(month)
     now = timezone.now()
     effective_end = Q(subscriptions__end_at__isnull=True) | Q(subscriptions__end_at__gt=now)
-    eligible_users = User.objects.filter(
-        role=User.Role.LISTENER,
-        is_active=True,
-        is_deleted=False,
-    )
     role_distribution = {
-        code: eligible_users.filter(
-            Q(subscriptions__plan_id=code, subscriptions__status="active") & effective_end
+        code: User.objects.filter(
+            Q(is_deleted=False, subscriptions__plan_id=code, subscriptions__status="active") & effective_end
         ).distinct().count()
         for code in [SubscriptionPlan.Code.SILVER, SubscriptionPlan.Code.GOLD]
     }
-    paid_user_ids = eligible_users.filter(
+    paid_user_ids = User.objects.filter(
         Q(
             subscriptions__status="active",
             subscriptions__plan_id__in=[SubscriptionPlan.Code.SILVER, SubscriptionPlan.Code.GOLD],
         ) & effective_end
     ).values("id")
-    role_distribution[SubscriptionPlan.Code.BASE] = eligible_users.exclude(id__in=paid_user_ids).count()
+    role_distribution[SubscriptionPlan.Code.BASE] = User.objects.filter(is_deleted=False).exclude(id__in=paid_user_ids).count()
     transaction_counts = {
         row["status"]: row["count"]
         for row in PaymentTransaction.objects.filter(created_at__year=month.year, created_at__month=month.month)

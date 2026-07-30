@@ -50,11 +50,13 @@ Compose waits for PostgreSQL, runs migrations and static collection, then starts
 - Swagger: `http://localhost:8000/api/docs/`
 - Django admin: `http://localhost:8000/admin/`
 
-To seed development data automatically, set `SEED_DEMO=true` in `.env`, or run:
+The supplied local Compose configuration seeds the demo accounts automatically. To seed them manually, run:
 
 ```bash
 docker compose exec backend python manage.py seed_demo
 ```
+
+Set `SEED_DEMO=false` before deploying outside a local/demo environment.
 
 Persistent named volumes are used for PostgreSQL, media and static files.
 
@@ -99,11 +101,16 @@ After `python manage.py seed_demo`, every account below uses development-only pa
 | Silver listener | `silver@example.com` |
 | Gold listener | `gold@example.com` |
 | Approved artist | `artist@example.com` |
+| Approved mock artist: Arash Band | `arash.artist@example.com` |
+| Approved mock artist: Nila Wave | `nila.artist@example.com` |
+| Approved mock artist: Sepehr Off | `sepehr.artist@example.com` |
 | Pending artist | `pending.artist@example.com` |
 | Support | `support@example.com` |
 | Single system admin | `admin@example.com` |
 
 Never reuse this password or seed command in production.
+
+Every newly registered artist is created with `pending` verification status. The artist may sign in and view the account status, but Work Management, owned release data, artist analytics, and upload/edit/delete APIs remain unavailable until a support user or administrator approves the account. A data migration also returns any legacy `approved` artist without a recorded reviewer to `pending` status.
 
 ## Validation and tests
 
@@ -204,16 +211,3 @@ This edition preserves the uploaded Phase 1 visual design and CSS while connecti
 ## Docker SWC note (v8)
 
 The frontend Docker image uses Debian and pins the matching Linux GNU SWC binary as a direct dependency, so `next build` does not need a late dynamic SWC download.
-
-## Final grading audit
-
-The audited v11 package includes `AUDIT_WINDOWS.ps1`. Run it from PowerShell to execute Django checks, migration drift checks, Ruff, backend tests with coverage, frontend production build, ESLint, Vitest and Docker health checks.
-
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\AUDIT_WINDOWS.ps1
-```
-
-The detailed Persian grading report is in `docs/FINAL_GRADING_AUDIT_FA.md`.
-
-Audio streaming is protected by a short-lived signed authorization returned from `POST /api/v1/tracks/{id}/play/`; direct calls to the stream endpoint without that authorization are rejected.

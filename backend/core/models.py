@@ -229,12 +229,7 @@ class PaymentTransaction(TimeStampedModel):
             models.CheckConstraint(
                 condition=Q(duration_months__in=[1, 3, 6, 12]),
                 name="payment_valid_duration",
-            ),
-            models.UniqueConstraint(
-                fields=["gateway", "gateway_authority"],
-                condition=~Q(gateway_authority=""),
-                name="unique_gateway_authority",
-            ),
+            )
         ]
 
 
@@ -262,13 +257,6 @@ class Subscription(TimeStampedModel):
     class Meta:
         ordering = ["-end_at", "-created_at"]
         indexes = [models.Index(fields=["user", "status", "end_at"], name="core_subscr_user_id_7ecffe_idx")]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["user"],
-                condition=Q(status="active"),
-                name="one_active_subscription_per_user",
-            )
-        ]
 
     @property
     def is_effective(self) -> bool:

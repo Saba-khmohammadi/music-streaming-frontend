@@ -135,8 +135,14 @@ export default function ProfilePage() {
               </span>
             )}
             <span className="badge">Role: {currentUser.role}</span>
-            {currentUser.verifiedArtist ? (
-              <span className="badge success">Verified artist</span>
+            {currentUser.role === "artist" ? (
+              currentUser.verifiedArtist ? (
+                <span className="badge success">Verified artist</span>
+              ) : currentUser.artistStatus === "rejected" ? (
+                <span className="badge danger">Artist verification rejected</span>
+              ) : (
+                <span className="badge warning">Awaiting admin/support verification</span>
+              )
             ) : null}
           </div>
         </div>

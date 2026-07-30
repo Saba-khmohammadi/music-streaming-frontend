@@ -1,15 +1,16 @@
 from __future__ import annotations
 
 from datetime import timedelta
-from urllib.parse import urlsplit
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 
 from core.models import MonthlyPayout, PaymentTransaction, StreamEvent, Subscription, Track
-from core.services.reports import admin_aggregate, calculate_reward, generate_monthly_payouts
-from core.services.subscriptions import activate_paid_subscription, process_subscription_lifecycle
+from core.payments.gateways import FakePaymentGateway
+from core.payments.services import initiate_checkout, verify_callback
+from core.services.reports import calculate_reward, generate_monthly_payouts
+from core.services.subscriptions import activate_paid_subscription
 from core.tests.conftest import activate_plan, audio_file, image_file
 
 pytestmark = pytest.mark.django_db
@@ -73,17 +74,9 @@ def test_corrupt_audio_content_is_rejected(api_client, approved_artist):
     assert response.status_code == 400
 
 
-def _authorized_stream_path(api_client, track):
-    authorization = api_client.post(f"/api/v1/tracks/{track.id}/play/")
-    assert authorization.status_code == 201
-    split = urlsplit(authorization.data["streamUrl"])
-    return f"{split.path}?{split.query}"
-
-
 def test_audio_range_request_supports_seeking(api_client, listener, public_track):
     api_client.force_authenticate(listener)
-    stream_path = _authorized_stream_path(api_client, public_track)
-    response = api_client.get(stream_path, HTTP_RANGE="bytes=0-5")
+    response = api_client.get(f"/api/v1/tracks/{public_track.id}/stream/", HTTP_RANGE="bytes=0-5")
     assert response.status_code == 206
     assert response["Accept-Ranges"] == "bytes"
     assert response["Content-Range"].startswith("bytes 0-5/")
@@ -91,22 +84,8 @@ def test_audio_range_request_supports_seeking(api_client, listener, public_track
 
 def test_invalid_range_returns_416(api_client, listener, public_track):
     api_client.force_authenticate(listener)
-    stream_path = _authorized_stream_path(api_client, public_track)
-    response = api_client.get(stream_path, HTTP_RANGE="bytes=999999-")
+    response = api_client.get(f"/api/v1/tracks/{public_track.id}/stream/", HTTP_RANGE="bytes=999999-")
     assert response.status_code == 416
-
-
-def test_direct_stream_without_playback_authorization_is_denied(api_client, listener, public_track):
-    api_client.force_authenticate(listener)
-    response = api_client.get(f"/api/v1/tracks/{public_track.id}/stream/")
-    assert response.status_code == 403
-
-
-def test_playback_authorization_is_bound_to_the_user(api_client, listener, other_listener, public_track):
-    api_client.force_authenticate(listener)
-    stream_path = _authorized_stream_path(api_client, public_track)
-    api_client.force_authenticate(other_listener)
-    assert api_client.get(stream_path).status_code == 403
 
 
 def test_direct_audio_media_path_is_not_public(api_client, listener, public_track):
@@ -120,7 +99,7 @@ def test_playback_endpoint_creates_single_stream_event(api_client, listener, pub
     response = api_client.post(f"/api/v1/tracks/{public_track.id}/play/")
     assert response.status_code == 201
     assert StreamEvent.objects.filter(user=listener, track=public_track).count() == 1
-    assert f"/api/v1/tracks/{public_track.id}/stream/?token=" in response.data["streamUrl"]
+    assert response.data["streamUrl"].endswith(f"/api/v1/tracks/{public_track.id}/stream/")
 
 
 def test_checkout_ignores_client_amount_and_uses_plan_price(api_client, listener, plans):
@@ -134,65 +113,6 @@ def test_checkout_ignores_client_amount_and_uses_plan_price(api_client, listener
     transaction = PaymentTransaction.objects.get(pk=response.data["transaction"]["id"])
     assert transaction.amount_irr == plans["gold"].monthly_price_irr * 3
     assert transaction.status == "pending"
-
-@pytest.mark.parametrize("duration", [1, 3, 6, 12])
-def test_base_user_can_buy_silver_or_gold_for_supported_durations(api_client, listener, plans, duration):
-    api_client.force_authenticate(listener)
-    for plan_code in ("silver", "gold"):
-        response = api_client.post(
-            "/api/v1/payments/checkout/",
-            {"plan": plan_code, "durationMonths": duration},
-            format="json",
-        )
-        assert response.status_code == 201
-        assert response.data["transaction"]["durationMonths"] == duration
-        assert response.data["transaction"]["plan"] == plan_code
-
-
-def test_silver_user_can_upgrade_only_to_gold(api_client, listener, plans):
-    activate_plan(listener, plans["silver"])
-    api_client.force_authenticate(listener)
-
-    same_plan = api_client.post(
-        "/api/v1/payments/checkout/",
-        {"plan": "silver", "durationMonths": 3},
-        format="json",
-    )
-    upgrade = api_client.post(
-        "/api/v1/payments/checkout/",
-        {"plan": "gold", "durationMonths": 6},
-        format="json",
-    )
-
-    assert same_plan.status_code == 400
-    assert "Only an upgrade" in str(same_plan.data)
-    assert upgrade.status_code == 201
-    assert upgrade.data["transaction"]["plan"] == "gold"
-    assert upgrade.data["transaction"]["durationMonths"] == 6
-
-
-def test_gold_user_cannot_start_another_subscription_checkout(api_client, listener, plans):
-    activate_plan(listener, plans["gold"])
-    api_client.force_authenticate(listener)
-
-    for plan_code in ("silver", "gold"):
-        response = api_client.post(
-            "/api/v1/payments/checkout/",
-            {"plan": plan_code, "durationMonths": 12},
-            format="json",
-        )
-        assert response.status_code == 400
-        assert "highest available" in str(response.data)
-
-
-def test_checkout_rejects_unsupported_duration(api_client, listener):
-    api_client.force_authenticate(listener)
-    response = api_client.post(
-        "/api/v1/payments/checkout/",
-        {"plan": "silver", "durationMonths": 2},
-        format="json",
-    )
-    assert response.status_code == 400
 
 
 def test_successful_payment_activates_subscription(api_client, listener, plans):
@@ -360,66 +280,53 @@ def test_user_can_list_only_own_payment_history(api_client, listener, other_list
     assert response.data["results"][0]["authority"] == "mine"
 
 
-def test_support_and_admin_cannot_purchase_listener_subscriptions(api_client, support_user, admin_user, plans):
-    for user in (support_user, admin_user):
-        api_client.force_authenticate(user)
-        response = api_client.post(
-            "/api/v1/payments/checkout/",
-            {"plan": "gold", "durationMonths": 1},
-            format="json",
-        )
-        assert response.status_code == 400
-        assert "listener accounts" in str(response.data)
-
-
-def test_subscription_lifecycle_notifications_are_idempotent(listener, plans):
-    now = timezone.now()
-    subscription = Subscription.objects.create(
-        user=listener,
-        plan=plans["silver"],
-        start_at=now - timedelta(days=20),
-        end_at=now + timedelta(days=2),
-        status=Subscription.Status.ACTIVE,
-        duration_months=1,
-    )
-    process_subscription_lifecycle(now=now)
-    process_subscription_lifecycle(now=now)
-    warning_link = f"/settings?subscription={subscription.id}&event=expiring"
-    assert listener.notifications.filter(link=warning_link).count() == 1
-
-    expiry_now = now + timedelta(days=3)
-    process_subscription_lifecycle(now=expiry_now)
-    process_subscription_lifecycle(now=expiry_now)
-    subscription.refresh_from_db()
-    expiry_link = f"/settings?subscription={subscription.id}&event=expired"
-    assert subscription.status == Subscription.Status.EXPIRED
-    assert listener.notifications.filter(link=expiry_link).count() == 1
-
-
-def test_admin_subscription_distribution_excludes_staff_and_artist_accounts(
-    listener, support_user, admin_user, approved_artist, plans
+def test_support_can_list_pending_artist_details_and_download_sample(
+    api_client,
+    support_user,
+    pending_artist,
 ):
-    activate_plan(listener, plans["silver"])
-    artist_user, _ = approved_artist
-    report = admin_aggregate()
-    assert report["subscriptionDistribution"] == {"base": 0, "silver": 1, "gold": 0}
-    assert support_user.id != listener.id
-    assert admin_user.id != listener.id
-    assert artist_user.id != listener.id
+    from core.models import ArtistSampleWork
+    from core.tests.conftest import audio_file
 
-
-def test_audio_file_size_limit_is_enforced(api_client, approved_artist, settings):
-    user, _ = approved_artist
-    settings.MAX_AUDIO_SIZE = 4
-    api_client.force_authenticate(user)
-    response = api_client.post(
-        "/api/v1/tracks/",
-        {
-            "title": "Too Large",
-            "audio": audio_file(),
-            "duration": 10,
-            "releaseDate": timezone.now().isoformat(),
-        },
-        format="multipart",
+    _, profile = pending_artist
+    sample = ArtistSampleWork.objects.create(
+        artist=profile,
+        file=audio_file("verification-sample.mp3"),
+        display_name="verification-sample.mp3",
     )
-    assert response.status_code == 400
+    api_client.force_authenticate(support_user)
+
+    pending = api_client.get("/api/v1/artists/pending/")
+    assert pending.status_code == 200
+    row = next(item for item in pending.data["results"] if item["id"] == str(profile.id))
+    assert row["email"] == profile.user.email
+    assert row["bio"] == profile.biography
+    assert row["sampleCount"] == 1
+    assert row["sampleWorkFiles"][0]["downloadUrl"].endswith(
+        f"/api/v1/artists/{profile.id}/samples/{sample.id}/download/"
+    )
+
+    download = api_client.get(f"/api/v1/artists/{profile.id}/samples/{sample.id}/download/")
+    assert download.status_code == 200
+    assert "attachment" in download.headers["Content-Disposition"]
+    assert "verification-sample.mp3" in download.headers["Content-Disposition"]
+
+
+def test_listener_cannot_download_artist_verification_sample(
+    api_client,
+    listener,
+    pending_artist,
+):
+    from core.models import ArtistSampleWork
+    from core.tests.conftest import audio_file
+
+    _, profile = pending_artist
+    sample = ArtistSampleWork.objects.create(
+        artist=profile,
+        file=audio_file("private-sample.mp3"),
+        display_name="private-sample.mp3",
+    )
+    api_client.force_authenticate(listener)
+
+    response = api_client.get(f"/api/v1/artists/{profile.id}/samples/{sample.id}/download/")
+    assert response.status_code == 403

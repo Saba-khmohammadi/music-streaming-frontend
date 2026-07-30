@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import io
 import math
 import struct
@@ -15,6 +16,7 @@ from PIL import Image, ImageDraw
 from core.models import (
     Album,
     ArtistProfile,
+    ArtistSampleWork,
     MonthlyPayout,
     Notification,
     Playlist,
@@ -27,6 +29,7 @@ from core.models import (
     User,
     UserPreference,
 )
+from core.services.notifications import ensure_artist_verification_notifications
 from core.services.reports import calculate_reward
 
 DEMO_PASSWORD = "Password123!"
@@ -40,6 +43,13 @@ def make_cover(label: str) -> ContentFile:
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
     return ContentFile(buffer.getvalue(), name=f"{label.lower().replace(' ', '-')}.png")
+
+
+DEMO_MP3_BASE64 = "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"
+
+
+def make_mp3_sample(name: str) -> ContentFile:
+    return ContentFile(base64.b64decode(DEMO_MP3_BASE64), name=f"{name}.mp3")
 
 
 def make_wave(name: str, seconds: int = 2) -> ContentFile:
@@ -103,6 +113,9 @@ class Command(BaseCommand):
             ("silver@example.com", "Silver Listener", User.Role.LISTENER),
             ("gold@example.com", "Gold Listener", User.Role.LISTENER),
             ("artist@example.com", "Aurora Lane", User.Role.ARTIST),
+            ("arash.artist@example.com", "Arash Band", User.Role.ARTIST),
+            ("nila.artist@example.com", "Nila Wave", User.Role.ARTIST),
+            ("sepehr.artist@example.com", "Sepehr Off", User.Role.ARTIST),
             ("pending.artist@example.com", "Pending Echo", User.Role.ARTIST),
             ("support@example.com", "Support Agent", User.Role.SUPPORT),
             ("admin@example.com", "System Admin", User.Role.ADMIN),
@@ -128,11 +141,6 @@ class Command(BaseCommand):
         now = timezone.now()
         for email, code in [("silver@example.com", SubscriptionPlan.Code.SILVER), ("gold@example.com", SubscriptionPlan.Code.GOLD)]:
             user = users[email]
-            Subscription.objects.filter(
-                user=user,
-                status=Subscription.Status.ACTIVE,
-                end_at__lte=now,
-            ).update(status=Subscription.Status.EXPIRED)
             if not Subscription.objects.filter(user=user, status=Subscription.Status.ACTIVE, end_at__gt=now).exists():
                 Subscription.objects.create(
                     user=user,
@@ -153,14 +161,38 @@ class Command(BaseCommand):
                 "reviewed_by": users["admin@example.com"],
             },
         )
-        ArtistProfile.objects.update_or_create(
+        for email, stage_name, biography in [
+            ("arash.artist@example.com", "Arash Band", "Demo electronic artist account."),
+            ("nila.artist@example.com", "Nila Wave", "Demo alternative-pop artist account."),
+            ("sepehr.artist@example.com", "Sepehr Off", "Demo indie artist account."),
+        ]:
+            ArtistProfile.objects.update_or_create(
+                user=users[email],
+                defaults={
+                    "stage_name": stage_name,
+                    "biography": biography,
+                    "status": ArtistProfile.Status.APPROVED,
+                    "verified_at": now,
+                    "reviewed_by": users["admin@example.com"],
+                    "rejection_reason": "",
+                },
+            )
+        pending_artist, _ = ArtistProfile.objects.update_or_create(
             user=users["pending.artist@example.com"],
             defaults={
                 "stage_name": "Pending Echo",
                 "biography": "Artist verification request awaiting review.",
                 "status": ArtistProfile.Status.PENDING,
+                "verified_at": None,
+                "reviewed_by": None,
+                "rejection_reason": "",
             },
         )
+        if not pending_artist.sample_works.exists():
+            sample = ArtistSampleWork(artist=pending_artist, display_name="pending-echo-sample.mp3")
+            sample.file.save("pending-echo-sample.mp3", make_mp3_sample("pending-echo-sample"), save=False)
+            sample.save()
+        ensure_artist_verification_notifications(pending_artist)
 
         album, album_created = Album.objects.get_or_create(
             artist=approved_artist,

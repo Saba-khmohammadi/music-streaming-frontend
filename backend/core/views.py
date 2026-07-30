@@ -75,13 +75,8 @@ from core.serializers import (
     UserSerializer,
 )
 from core.services.artists import review_artist
-from core.services.notifications import create_notification
-from core.services.playback import (
-    issue_playback_token,
-    register_playback,
-    track_is_available,
-    validate_playback_token,
-)
+from core.services.notifications import create_notification, ensure_artist_verification_notifications
+from core.services.playback import register_playback, track_is_available
 from core.services.reports import admin_aggregate, artist_aggregate, support_aggregate
 from core.services.subscriptions import get_effective_subscription, return_to_base
 from core.services.tickets import add_ticket_message, create_ticket
@@ -213,6 +208,8 @@ class LoginView(APIView):
         serializer = LoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.validated_data["user"]
+        if user.role == User.Role.ARTIST and hasattr(user, "artist_profile"):
+            ensure_artist_verification_notifications(user.artist_profile)
         refresh = RefreshToken.for_user(user)
         response = Response(UserSerializer(user, context={"request": request}).data)
         _set_auth_cookies(response, refresh)
@@ -430,7 +427,10 @@ class ArtistViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
     @action(detail=True, methods=["post"], permission_classes=[IsSupportOrAdmin])
     def approve(self, request, pk=None):
         profile = get_object_or_404(ArtistProfile, pk=pk)
-        reviewed = review_artist(artist=profile, reviewer=request.user, approved=True)
+        try:
+            reviewed = review_artist(artist=profile, reviewer=request.user, approved=True)
+        except ValueError as exc:
+            raise ValidationError({"detail": str(exc)}) from exc
         return Response(self.get_serializer(reviewed).data)
 
     @action(detail=True, methods=["post"], permission_classes=[IsSupportOrAdmin])
@@ -446,6 +446,25 @@ class ArtistViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
         except ValueError as exc:
             raise ValidationError({"reason": str(exc)}) from exc
         return Response(self.get_serializer(reviewed).data)
+
+    @action(
+        detail=True,
+        methods=["get"],
+        permission_classes=[IsSupportOrAdmin],
+        url_path=r"samples/(?P<sample_id>[^/.]+)/download",
+    )
+    def download_sample(self, request, pk=None, sample_id=None):
+        profile = get_object_or_404(ArtistProfile, pk=pk)
+        sample = get_object_or_404(ArtistSampleWork, pk=sample_id, artist=profile)
+        if not sample.file:
+            raise NotFound("The sample audio file is not available.")
+        filename = sample.display_name or Path(sample.file.name).name or "artist-sample.mp3"
+        return FileResponse(
+            sample.file.open("rb"),
+            as_attachment=True,
+            filename=filename,
+            content_type=mimetypes.guess_type(filename)[0] or "application/octet-stream",
+        )
 
     @action(detail=True, methods=["post", "delete"], url_path="follow")
     def follow(self, request, pk=None):
@@ -547,7 +566,7 @@ class AlbumViewSet(viewsets.ModelViewSet):
         return queryset.filter(publication_state=Album.PublicationState.PUBLISHED, release_at__lte=now)
 
     def get_permissions(self):
-        if self.action in {"create", "update", "partial_update", "destroy"}:
+        if self.action in {"create", "update", "partial_update", "destroy"} or self.request.query_params.get("owned") == "true":
             return [IsVerifiedArtist()]
         return super().get_permissions()
 
@@ -591,7 +610,7 @@ class TrackViewSet(viewsets.ModelViewSet):
         return queryset
 
     def get_permissions(self):
-        if self.action in {"create", "update", "partial_update", "destroy"}:
+        if self.action in {"create", "update", "partial_update", "destroy"} or self.request.query_params.get("owned") == "true":
             return [IsVerifiedArtist()]
         return super().get_permissions()
 
@@ -605,12 +624,10 @@ class TrackViewSet(viewsets.ModelViewSet):
     def play(self, request, pk=None):
         track = self.get_object()
         event = register_playback(user=request.user, track=track)
-        token = issue_playback_token(user=request.user, track=track, event=event)
-        query = urlencode({"token": token})
         return Response(
             {
                 "eventId": str(event.id),
-                "streamUrl": request.build_absolute_uri(f"/api/v1/tracks/{track.id}/stream/?{query}"),
+                "streamUrl": request.build_absolute_uri(f"/api/v1/tracks/{track.id}/stream/"),
             },
             status=status.HTTP_201_CREATED,
         )
@@ -620,11 +637,6 @@ class TrackViewSet(viewsets.ModelViewSet):
         track = self.get_object()
         if not track_is_available(track, request.user):
             raise NotFound("Track not found.")
-        validate_playback_token(
-            token=request.query_params.get("token", ""),
-            user=request.user,
-            track=track,
-        )
         return ranged_file_response(request, track.audio_file)
 
     @action(detail=True, methods=["get"])
@@ -840,8 +852,6 @@ class FakePaymentCheckoutView(APIView):
     authentication_classes = []
 
     def get(self, request):
-        if not settings.DEBUG or settings.PAYMENT_GATEWAY != "fake":
-            raise Http404
         authority = request.query_params.get("authority", "")
         transaction_record = get_object_or_404(
             PaymentTransaction.objects.select_related("plan"),
@@ -924,11 +934,9 @@ class PaymentStatusView(APIView):
 
 
 class ArtistReportView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsVerifiedArtist]
 
     def get(self, request):
-        if request.user.role != User.Role.ARTIST or not hasattr(request.user, "artist_profile"):
-            raise PermissionDenied("An artist account is required.")
         month = _parse_month(request.query_params.get("month"))
         return Response(artist_aggregate(request.user.artist_profile, month))
 

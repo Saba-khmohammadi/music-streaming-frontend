@@ -6,7 +6,7 @@ import AppShell from '@/components/AppShell';
 import Modal from '@/components/Modal';
 import PageHeader from '@/components/PageHeader';
 import { useAuth } from '@/context/AuthContext';
-import { checkout, currentSubscription, listPayments, listPlans, paymentStatus } from '@/lib/api/subscriptions';
+import { checkout, currentSubscription, listPayments, listPlans, paymentStatus, returnToBase } from '@/lib/api/subscriptions';
 import { formatCurrency } from '@/lib/format';
 import { playSystemSound } from '@/lib/systemSound';
 import { displaySubscriptionLabel, subscriptionLabels } from '@/lib/rules';
@@ -55,9 +55,7 @@ function SettingsContent() {
 
   if (!currentUser) return <AppShell><div /></AppShell>;
   const language = currentUser.preferences.language;
-  const currentTier: SubscriptionTier = subscription?.plan.code ?? currentUser.subscription;
   const planByCode = (code: SubscriptionTier) => plans.find((plan) => plan.code === code);
-  const canUpgrade = currentUser.role === 'listener' && currentTier !== 'gold';
 
   const saveSettings = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -76,14 +74,17 @@ function SettingsContent() {
     }
   };
 
-  const handlePlan = async (tier: Exclude<SubscriptionTier, 'base'>) => {
+  const handlePlan = async (tier: SubscriptionTier) => {
     setError('');
-    const allowed = currentTier === 'base' ? ['silver', 'gold'] : currentTier === 'silver' ? ['gold'] : [];
-    if (!allowed.includes(tier)) {
-      setError('Only an upgrade to a higher subscription plan is allowed.');
-      return;
-    }
     try {
+      if (tier === 'base') {
+        await returnToBase();
+        await refreshSession();
+        setSubscription(await currentSubscription());
+        setSavedMessage('Base subscription is now active.');
+        setUpgradeOpen(false);
+        return;
+      }
       const result = await checkout(tier, duration);
       window.location.assign(result.redirectUrl);
     } catch (reason) {
@@ -124,16 +125,10 @@ function SettingsContent() {
 
         <section className="card highlight">
           <h2>Current Subscription</h2>
-          <p className="page-title" style={{ fontSize: 34 }}>{displaySubscriptionLabel(currentTier, language)}</p>
+          <p className="page-title" style={{ fontSize: 34 }}>{displaySubscriptionLabel(currentUser.subscription, language)}</p>
           <p className="muted">Status: {subscription?.status || 'active'}</p>
           <p className="muted">Expires: {subscription?.endAt ? new Date(subscription.endAt).toLocaleString() : 'No expiry'}</p>
-          {canUpgrade ? (
-            <button className="btn primary" onClick={() => setUpgradeOpen(true)}>
-              {currentTier === 'silver' ? 'Upgrade to Gold' : 'Upgrade subscription'}
-            </button>
-          ) : (
-            <div className="badge success" style={{ marginTop: 14 }}>{currentUser.role === 'listener' ? 'Gold is the highest available plan.' : 'Subscription purchases are available to listener accounts only.'}</div>
-          )}
+          <button className="btn primary" onClick={() => setUpgradeOpen(true)}>Upgrade or change subscription</button>
         </section>
       </div>
 
@@ -164,28 +159,18 @@ function SettingsContent() {
         <button className="btn danger" onClick={() => void deleteAccount()}>Delete user account</button>
       </section>
 
-      {upgradeOpen && canUpgrade ? (
-        <Modal title={currentTier === 'silver' ? 'Upgrade to Gold' : 'Choose Subscription'} onClose={() => setUpgradeOpen(false)}>
+      {upgradeOpen ? (
+        <Modal title="Choose Subscription" onClose={() => setUpgradeOpen(false)}>
           <div className="form-row" style={{ marginBottom: 14 }}>
             <label className="label">Billing period</label>
             <select className="select" value={duration} onChange={(event) => setDuration(Number(event.target.value) as typeof duration)}>
-              <option value={1}>1 month</option>
-              <option value={3}>3 months</option>
-              <option value={6}>6 months</option>
-              <option value={12}>12 months</option>
+              <option value={1}>1 month</option><option value={3}>3 months</option><option value={6}>6 months</option><option value={12}>12 months</option>
             </select>
           </div>
-          <div className={`grid ${currentTier === 'base' ? 'cols-2' : ''}`}>
-            {currentTier === 'base' ? (
-              <button className="card" onClick={() => void handlePlan('silver')}>
-                <h3>{subscriptionLabels.silver}</h3>
-                <p className="muted">{formatCurrency((planByCode('silver')?.monthlyPrice ?? 0) * duration)} total, downloads and profile image</p>
-              </button>
-            ) : null}
-            <button className="card highlight" onClick={() => void handlePlan('gold')}>
-              <h3>{subscriptionLabels.gold}</h3>
-              <p className="muted">{formatCurrency((planByCode('gold')?.monthlyPrice ?? 0) * duration)} total, early access and analytics</p>
-            </button>
+          <div className="grid cols-3">
+            <button className="card" onClick={() => void handlePlan('base')}><h3>{subscriptionLabels.base}</h3><p className="muted">Free, 60 daily streams, 6 playlists</p></button>
+            <button className="card" onClick={() => void handlePlan('silver')}><h3>{subscriptionLabels.silver}</h3><p className="muted">{formatCurrency((planByCode('silver')?.monthlyPrice ?? 0) * duration)} total, downloads and profile image</p></button>
+            <button className="card highlight" onClick={() => void handlePlan('gold')}><h3>{subscriptionLabels.gold}</h3><p className="muted">{formatCurrency((planByCode('gold')?.monthlyPrice ?? 0) * duration)} total, early access and analytics</p></button>
           </div>
         </Modal>
       ) : null}

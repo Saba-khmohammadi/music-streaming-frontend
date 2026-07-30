@@ -17,6 +17,8 @@ function LoginContent() {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [loginEmail, setLoginEmail] = useState('gold@example.com');
+  const [loginPassword, setLoginPassword] = useState('Password123!');
   const mounted = true;
   const artists = decorativeArtists;
 
@@ -63,7 +65,7 @@ function LoginContent() {
     if (password !== passwordConfirm) { setBusy(false); setError('Password and confirmation do not match.'); return; }
     if (!sampleWorks.length) { setBusy(false); setError('Artist signup requires at least one sample file.'); return; }
     try {
-      await registerArtist({
+      const user = await registerArtist({
         artistName: String(form.get('artistName')),
         biography: String(form.get('biography')).trim(),
         email: String(form.get('email')),
@@ -71,7 +73,7 @@ function LoginContent() {
         passwordConfirm,
         sampleWorks,
       });
-      router.push('/home');
+      router.push(user.verifiedArtist ? '/artist/manage' : '/profile');
     } catch (reason) { setError(getErrorMessage(reason)); }
     finally { setBusy(false); }
   };
@@ -161,11 +163,22 @@ function LoginContent() {
 
           {tab === 'login' ? (
             <form className="form" onSubmit={handleLogin}>
-              <div className="form-row"><label className="label">Email</label><input className="input" name="email" type="email" defaultValue="gold@example.com" required /></div>
-              <div className="form-row"><label className="label">Password</label><input className="input" name="password" type="password" defaultValue="Password123!" required /></div>
+              <div className="form-row"><label className="label">Email</label><input className="input" name="email" type="email" value={loginEmail} onChange={(event) => setLoginEmail(event.target.value)} required /></div>
+              <div className="form-row"><label className="label">Password</label><input className="input" name="password" type="password" value={loginPassword} onChange={(event) => setLoginPassword(event.target.value)} required /></div>
               <button className="btn primary block" disabled={busy}>{busy ? 'Signing in…' : 'Enter the app'}</button>
               <button type="button" className="btn ghost block" onClick={() => setTab('reset')}>Forgot password</button>
-              
+              <div className="card" style={{ marginTop: 12 }}>
+                <strong style={{ display: 'block', marginBottom: 8 }}>Demo artist accounts</strong>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <button type="button" className="btn ghost" onClick={() => { setLoginEmail('artist@example.com'); setLoginPassword('Password123!'); }}>Aurora Lane</button>
+                  {artists.map((artist) => (
+                    <button key={artist.id} type="button" className="btn ghost" onClick={() => { setLoginEmail(artist.email); setLoginPassword('Password123!'); }}>
+                      {artist.name}
+                    </button>
+                  ))}
+                </div>
+                <small className="muted" style={{ display: 'block', marginTop: 8 }}>All demo artist accounts use Password123! and can upload tracks.</small>
+              </div>
             </form>
           ) : null}
 
@@ -213,12 +226,12 @@ function LoginContent() {
               <div className="form-row"><label className="label">Confirm password</label><input className="input" name="confirm" type="password" minLength={8} required /></div>
               <div className="form-row">
                 <label className="label">Sample audio files</label>
-                <input className="input" name="sampleFiles" type="file" accept=".mp3,.wav,.flac,audio/*" multiple />
+                <input className="input" name="sampleFiles" type="file" accept=".mp3,.wav,.flac,audio/mpeg,audio/wav,audio/x-wav,audio/flac,audio/x-flac" multiple required />
                 <small className="muted">Choose one or more MP3, WAV, or FLAC samples. They are uploaded securely to the Django backend for review.</small>
               </div>
               <div className="form-row"><label className="label">Biography</label><textarea className="textarea" name="biography" placeholder="Write a short artist biography that will be shown on your artist profile" required /></div>
               <button className="btn primary block" disabled={busy}>{busy ? 'Submitting…' : 'Submit artist account request'}</button>
-              <p className="muted">After submission, the account will be marked as pending approval.</p>
+              <p className="muted">Your account stays pending until an admin or support agent reviews the uploaded sample and approves or rejects the request.</p>
             </form>
           ) : null}
 

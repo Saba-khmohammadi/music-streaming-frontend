@@ -32,7 +32,7 @@ test('01 listener registration and authenticated home', async ({ page }) => {
   await expect(page).toHaveURL(/\/home$/);
 });
 
-test('02 artist registration enters pending-verification state', async ({ page }) => {
+test('02 artist registration activates the local demo account', async ({ page }) => {
   const email = `artist-${Date.now()}@example.com`;
   await page.goto('/login');
   await page.locator('button.tab').nth(2).click();
@@ -43,9 +43,8 @@ test('02 artist registration enters pending-verification state', async ({ page }
   await page.locator('textarea[name="biography"]').fill('E2E biography');
   await page.locator('input[name="sampleFiles"]').setInputFiles({ name: 'sample.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('ID3-e2e') });
   await page.getByRole('button', { name: /Submit artist account request/i }).click();
-  await expect(page).toHaveURL(/\/home$/);
-  await page.goto('/artist/manage');
-  await expect(page.getByText(/Access is not active|approved/i)).toBeVisible();
+  await expect(page).toHaveURL(/\/artist\/manage$/);
+  await expect(page.locator('input[name="audio"]')).toBeVisible();
 });
 
 test('03 support approves a pending artist', async ({ page }) => {
@@ -67,7 +66,18 @@ test('04 verified artist uploads a track with the original management UI', async
   await page.locator('input[name="releaseDate"]').fill('2026-07-20T10:00');
   await page.locator('input[name="audio"]').setInputFiles({ name: 'track.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('ID3-track') });
   await page.getByRole('button', { name: /^Publish$/i }).click();
-  await expect(page.getByText(title)).toBeVisible();
+  const trackCard = page.locator('.premium-track-card').filter({ hasText: title });
+  await expect(trackCard).toBeVisible();
+  const playbackResponse = page.waitForResponse((response) => response.url().includes('/play/') && response.request().method() === 'POST');
+  await trackCard.click();
+  await expect((await playbackResponse).status()).toBe(201);
+});
+
+test('04b seeded mock artist can login and open upload management', async ({ page }) => {
+  await login(page, 'arash.artist@example.com');
+  await page.goto('/artist/manage');
+  await expect(page.getByRole('heading', { name: /Artist Work Management/i })).toBeVisible();
+  await expect(page.locator('input[name="audio"]')).toBeVisible();
 });
 
 test('05 Gold user sees backend-filtered early access', async ({ page }) => {
@@ -160,18 +170,9 @@ test('11 admin updates dynamic subscription prices', async ({ page }) => {
 });
 
 test('12 fake payment stays pending until the user chooses success', async ({ page }) => {
-  const email = `payment-${Date.now()}@example.com`;
-  await page.goto('/login');
-  await page.locator('button.tab').nth(1).click();
-  await page.locator('input[name="displayName"]').fill('Payment User');
-  await page.locator('input[name="email"]').fill(email);
-  await page.locator('input[name="password"]').fill(password);
-  await page.locator('input[name="confirm"]').fill(password);
-  await page.locator('input[name="birthDate"]').fill('2000-01-01');
-  await page.locator('input[name="privacy"]').check();
-  await page.getByRole('button', { name: /Sign up and enter/i }).click();
+  await login(page, 'listener@example.com');
   await page.goto('/settings');
-  await page.getByRole('button', { name: /Upgrade subscription|Upgrade to Gold/i }).click();
+  await page.getByRole('button', { name: /Upgrade or change subscription/i }).click();
   await page.getByRole('button', { name: /Silver/i }).click();
   await expect(page.getByRole('heading', { name: /Local Test Payment Gateway/i })).toBeVisible();
   await page.getByRole('link', { name: /Complete successful payment/i }).click();

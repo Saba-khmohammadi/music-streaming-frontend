@@ -84,7 +84,35 @@ def test_artist_multipart_registration_creates_pending_profile_and_sample(api_cl
     profile = ArtistProfile.objects.get(stage_name="Fresh Artist")
     assert profile.status == ArtistProfile.Status.PENDING
     assert ArtistSampleWork.objects.filter(artist=profile).count() == 1
-    assert support_user.notifications.filter(notification_type="verification").exists()
+    notification = support_user.notifications.get(notification_type="verification")
+    assert notification.link == f"/dashboard?section=verification&artist={profile.id}"
+    assert "Fresh Artist" in notification.message
+    assert "fresh-artist@example.com" in notification.message
+    assert "1 sample audio file" in notification.message
+
+
+def test_artist_registration_cannot_bypass_manual_verification(api_client, plans, settings):
+    # A legacy environment flag must not create an approval bypass.
+    settings.AUTO_APPROVE_ARTIST_REGISTRATIONS = True
+    response = api_client.post(
+        "/api/v1/auth/register/artist/",
+        {
+            "artistName": "Manual Review Artist",
+            "biography": "Must be reviewed",
+            "email": "manual-review@example.com",
+            "password": "StrongPass123!",
+            "passwordConfirm": "StrongPass123!",
+            "sampleWorks": [audio_file("manual-review.mp3")],
+        },
+        format="multipart",
+    )
+    assert response.status_code == 201
+    assert response.data["role"] == User.Role.ARTIST
+    assert response.data["verifiedArtist"] is False
+    assert response.data["artistStatus"] == ArtistProfile.Status.PENDING
+    profile = ArtistProfile.objects.get(stage_name="Manual Review Artist")
+    assert profile.status == ArtistProfile.Status.PENDING
+    assert profile.verified_at is None
 
 
 def test_artist_registration_requires_sample(api_client, plans):
@@ -153,3 +181,49 @@ def test_password_recovery_refuses_console_backend_and_keeps_password(api_client
     assert response.status_code == 503
     listener.refresh_from_db()
     assert listener.check_password("StrongPass123!")
+
+
+def test_pending_artist_login_ensures_staff_request_notifications_without_duplicates(
+    api_client,
+    pending_artist,
+    support_user,
+    admin_user,
+):
+    artist_user, profile = pending_artist
+    link = f"/dashboard?section=verification&artist={profile.id}"
+
+    first = api_client.post(
+        "/api/v1/auth/login/",
+        {"email": artist_user.email, "password": "StrongPass123!"},
+        format="json",
+    )
+    second = api_client.post(
+        "/api/v1/auth/login/",
+        {"email": artist_user.email, "password": "StrongPass123!"},
+        format="json",
+    )
+
+    assert first.status_code == second.status_code == 200
+    assert support_user.notifications.filter(notification_type="verification", link=link).count() == 1
+    assert admin_user.notifications.filter(notification_type="verification", link=link).count() == 1
+
+
+def test_pending_artist_login_recreates_deleted_staff_request_notification(
+    api_client,
+    pending_artist,
+    support_user,
+    admin_user,
+):
+    artist_user, profile = pending_artist
+    link = f"/dashboard?section=verification&artist={profile.id}"
+    support_user.notifications.filter(notification_type="verification", link=link).delete()
+
+    response = api_client.post(
+        "/api/v1/auth/login/",
+        {"email": artist_user.email, "password": "StrongPass123!"},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert support_user.notifications.filter(notification_type="verification", link=link).count() == 1
+    assert admin_user.notifications.filter(notification_type="verification", link=link).count() == 1

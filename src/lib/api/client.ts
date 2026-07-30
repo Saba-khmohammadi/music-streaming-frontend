@@ -32,16 +32,27 @@ async function refreshSession(): Promise<boolean> {
 }
 
 function extractMessage(payload: unknown, fallback: string): string {
+  const firstMessage = (value: unknown): string | null => {
+    if (typeof value === 'string') return value;
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        const message = firstMessage(item);
+        if (message) return message;
+      }
+      return null;
+    }
+    if (value && typeof value === 'object') {
+      for (const item of Object.values(value as Record<string, unknown>)) {
+        const message = firstMessage(item);
+        if (message) return message;
+      }
+    }
+    return null;
+  };
+
   if (!payload || typeof payload !== 'object') return fallback;
   const error = (payload as { error?: { details?: unknown } }).error;
-  const details = error?.details;
-  if (typeof details === 'string') return details;
-  if (details && typeof details === 'object') {
-    const first = Object.values(details as Record<string, unknown>)[0];
-    if (typeof first === 'string') return first;
-    if (Array.isArray(first) && typeof first[0] === 'string') return first[0];
-  }
-  return fallback;
+  return firstMessage(error?.details) || fallback;
 }
 
 export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {

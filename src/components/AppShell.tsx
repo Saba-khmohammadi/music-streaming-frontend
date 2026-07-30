@@ -38,10 +38,15 @@ function Shell({ children }: { children: React.ReactNode }) {
       try {
         const nextNotifications = await listNotifications();
         if (cancelled) return;
-        const nextVisibleUnreadIds = new Set(nextNotifications.filter((item) => !item.isRead).map((item) => item.id));
-        const hasNewVisibleUnread = Array.from(nextVisibleUnreadIds).some((id) => !previousVisibleUnreadIds.current.has(id));
+        const unreadItems = nextNotifications.filter((item) => !item.isRead);
+        const nextVisibleUnreadIds = new Set(unreadItems.map((item) => item.id));
+        const newUnreadItems = unreadItems.filter((item) => !previousVisibleUnreadIds.current.has(item.id));
+        const hasNewVisibleUnread = newUnreadItems.length > 0;
         setNotifications(nextNotifications);
         if (hasNewVisibleUnread) void playSystemSound(currentUser.preferences.systemSound);
+        if (newUnreadItems.some((item) => item.type === 'verification')) {
+          window.dispatchEvent(new Event('verification-requests-refresh'));
+        }
         previousVisibleUnreadIds.current = nextVisibleUnreadIds;
       } catch {
         // The page itself shows API errors; notification polling stays non-blocking.
@@ -64,7 +69,10 @@ function Shell({ children }: { children: React.ReactNode }) {
   const unreadNotifications = notifications.some((item) => !item.isRead);
   const language = currentUser.preferences.language;
   const navItems = navItemsForRole(currentUser.role, language).filter(
-    (item) => item.href !== '/profile' && item.href !== '/settings'
+    (item) =>
+      item.href !== '/profile' &&
+      item.href !== '/settings' &&
+      (item.href !== '/artist/manage' || Boolean(currentUser.verifiedArtist))
   );
 
   const handleLogout = async () => {
@@ -88,10 +96,6 @@ function Shell({ children }: { children: React.ReactNode }) {
       <nav className="premium-nav-list">
         {navItems.map((item) => {
           const isNotifications = item.href === '/notifications';
-
-          if (isNotifications && (currentUser.role === 'admin' || currentUser.role === 'support')) {
-            return null;
-          }
 
           const isAdminMenu = item.href === '/dashboard' || item.href === '/admin'; 
           const isActive = pathname.startsWith(item.href);

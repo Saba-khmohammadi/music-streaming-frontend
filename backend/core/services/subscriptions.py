@@ -1,14 +1,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from dateutil.relativedelta import relativedelta
 from django.db import transaction
 from django.utils import timezone
 
-from core.models import Notification, PaymentTransaction, Subscription, SubscriptionPlan, User
-from core.services.notifications import create_notification
+from core.models import PaymentTransaction, Subscription, SubscriptionPlan, User
 
 VALID_DURATIONS = {1, 3, 6, 12}
 
@@ -113,66 +112,3 @@ def return_to_base(user: User) -> None:
     Subscription.objects.select_for_update().filter(user=user, status=Subscription.Status.ACTIVE).update(
         status=Subscription.Status.CANCELLED
     )
-
-
-@transaction.atomic
-def process_subscription_lifecycle(*, now: datetime | None = None, warning_days: int = 3) -> dict[str, int]:
-    """Create idempotent warning/expiry notifications and mark stale subscriptions expired."""
-    now = now or timezone.now()
-    warning_deadline = now + timedelta(days=warning_days)
-    warning_count = 0
-    expiry_count = 0
-    expired_updates = 0
-
-    subscriptions = (
-        Subscription.objects.select_for_update()
-        .select_related("user", "plan")
-        .filter(end_at__isnull=False, status__in=[Subscription.Status.ACTIVE, Subscription.Status.EXPIRED])
-        .order_by("end_at", "id")
-    )
-    for subscription in subscriptions:
-        warning_link = f"/settings?subscription={subscription.id}&event=expiring"
-        expiry_link = f"/settings?subscription={subscription.id}&event=expired"
-        if subscription.end_at <= now:
-            if subscription.status == Subscription.Status.ACTIVE:
-                subscription.status = Subscription.Status.EXPIRED
-                subscription.save(update_fields=["status", "updated_at"])
-                expired_updates += 1
-            exists = Notification.objects.filter(
-                recipient=subscription.user,
-                notification_type=Notification.Type.SUBSCRIPTION,
-                link=expiry_link,
-            ).exists()
-            if not exists and create_notification(
-                subscription.user,
-                title="Subscription expired",
-                message=f"Your {subscription.plan.name} subscription has expired.",
-                notification_type=Notification.Type.SUBSCRIPTION,
-                link=expiry_link,
-                now=now,
-            ):
-                expiry_count += 1
-        elif subscription.status == Subscription.Status.ACTIVE and subscription.end_at <= warning_deadline:
-            exists = Notification.objects.filter(
-                recipient=subscription.user,
-                notification_type=Notification.Type.SUBSCRIPTION,
-                link=warning_link,
-            ).exists()
-            if not exists and create_notification(
-                subscription.user,
-                title="Subscription expiring soon",
-                message=(
-                    f"Your {subscription.plan.name} subscription expires on "
-                    f"{subscription.end_at:%Y-%m-%d %H:%M UTC}."
-                ),
-                notification_type=Notification.Type.SUBSCRIPTION,
-                link=warning_link,
-                now=now,
-            ):
-                warning_count += 1
-
-    return {
-        "expired_updates": expired_updates,
-        "warnings_created": warning_count,
-        "expiry_notifications_created": expiry_count,
-    }

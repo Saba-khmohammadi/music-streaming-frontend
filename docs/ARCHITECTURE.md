@@ -78,7 +78,3 @@ Business rules occur once in backend services or plan rows. Views remain thin, m
 
 Recovery is an explicit backend operation rather than a frontend token flow. The backend validates the address, locks the user row, generates an 8-digit password with Python's `secrets` module, hashes it through `set_password`, invalidates outstanding refresh tokens and sends the new password through Django's configured SMTP backend. The password update and token invalidation run inside a database transaction, so an email-delivery exception rolls the database changes back. Responses remain identical for existing and missing accounts, and a scoped DRF throttle limits abuse.
 
-
-## Playback authorization hardening
-
-The player first calls the transactional playback service. That service enforces availability and the Base daily limit, stores a `StreamEvent`, and issues a Django-signed, time-limited token bound to the user, track and event. The Range endpoint accepts audio requests only with this token. This prevents clients from bypassing stream registration by directly guessing a media URL while still allowing multiple HTTP Range requests for one authorized playback.

@@ -9,7 +9,7 @@ from django.utils import timezone
 from core.models import Notification, PaymentTransaction, SubscriptionPlan, User
 from core.payments.gateways import PaymentGateway, get_payment_gateway
 from core.services.notifications import create_notification
-from core.services.subscriptions import activate_paid_subscription, calculate_amount, get_effective_subscription
+from core.services.subscriptions import activate_paid_subscription, calculate_amount
 
 
 @dataclass(frozen=True)
@@ -26,26 +26,12 @@ def initiate_checkout(
     duration_months: int,
     gateway: PaymentGateway | None = None,
 ) -> CheckoutResult:
-    if user.role != User.Role.LISTENER:
-        raise ValueError("Only ordinary listener accounts can purchase Silver or Gold subscriptions.")
     if plan_code == SubscriptionPlan.Code.BASE:
         raise ValueError("The Base plan is free and does not require checkout.")
     try:
         plan = SubscriptionPlan.objects.select_for_update().get(code=plan_code, is_active=True)
     except SubscriptionPlan.DoesNotExist as exc:
         raise ValueError("The selected subscription plan is unavailable.") from exc
-
-    current_plan = get_effective_subscription(user).plan
-    plan_rank = {
-        SubscriptionPlan.Code.BASE: 0,
-        SubscriptionPlan.Code.SILVER: 1,
-        SubscriptionPlan.Code.GOLD: 2,
-    }
-    if plan_rank[plan.code] <= plan_rank[current_plan.code]:
-        if current_plan.code == SubscriptionPlan.Code.GOLD:
-            raise ValueError("Gold is already the highest available subscription plan.")
-        raise ValueError(f"Only an upgrade above the current {current_plan.name} plan is allowed.")
-
     amount = calculate_amount(plan, duration_months)
     selected_gateway = gateway or get_payment_gateway()
     transaction_record = PaymentTransaction.objects.create(

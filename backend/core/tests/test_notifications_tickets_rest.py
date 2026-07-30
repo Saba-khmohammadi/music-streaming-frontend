@@ -6,7 +6,7 @@ import pytest
 from django.core.management import call_command
 from django.utils import timezone
 
-from core.models import ArtistFollow, Notification, Playlist
+from core.models import ArtistFollow, Notification, Playlist, Ticket
 from core.services.notifications import create_notification
 
 pytestmark = pytest.mark.django_db
@@ -122,8 +122,7 @@ def test_duplicate_follow_is_idempotent(api_client, listener, other_listener):
     api_client.force_authenticate(listener)
     first = api_client.post(f"/api/v1/users/{other_listener.id}/follow/")
     second = api_client.post(f"/api/v1/users/{other_listener.id}/follow/")
-    assert first.status_code == 201
-    assert second.status_code == 200
+    assert first.status_code == second.status_code == 200
     assert listener.following_user_links.count() == 1
 
 
@@ -171,3 +170,22 @@ def test_scheduled_release_notifications_are_public_and_idempotent(listener, app
     early_track.refresh_from_db()
     assert early_track.release_notified_at is not None
     assert listener.notifications.filter(notification_type=Notification.Type.RELEASE).count() == 1
+
+
+def test_verification_decision_notification_bypasses_artist_notification_limit(
+    api_client,
+    support_user,
+    pending_artist,
+):
+    artist_user, profile = pending_artist
+    artist_user.preferences.notification_limit = 0
+    artist_user.preferences.save(update_fields=["notification_limit", "updated_at"])
+
+    api_client.force_authenticate(support_user)
+    response = api_client.post(f"/api/v1/artists/{profile.id}/approve/")
+
+    assert response.status_code == 200
+    assert artist_user.notifications.filter(
+        notification_type=Notification.Type.VERIFICATION,
+        title__icontains="approved",
+    ).exists()

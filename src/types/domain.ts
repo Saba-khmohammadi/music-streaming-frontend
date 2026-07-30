@@ -29,6 +29,7 @@ export interface User {
   dailyStreams: number;
   dailyStreamsDate?: string;
   verifiedArtist?: boolean;
+  artistStatus?: VerificationStatus | null;
   artistId?: string | null;
   preferences: UserPreferences;
 }
@@ -37,8 +38,10 @@ export interface ArtistSampleWork {
   id?: string;
   name: string;
   fileUrl?: string;
+  downloadUrl?: string;
   mimeType?: string;
   size?: number;
+  uploadedAt?: string;
 }
 
 export interface Artist {
@@ -54,6 +57,8 @@ export interface Artist {
   monthlyStreams: number;
   sampleWorks: string[];
   sampleWorkFiles?: ArtistSampleWork[];
+  sampleCount?: number;
+  submittedAt?: string;
   rejectionReason?: string;
 }
 

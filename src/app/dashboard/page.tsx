@@ -1,13 +1,13 @@
 'use client';
 
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import AppShell from '@/components/AppShell';
 import EmptyState from '@/components/EmptyState';
 import PageHeader from '@/components/PageHeader';
 import { useAuth } from '@/context/AuthContext';
 import { calculateArtistReward, canUseAdminPricing, canUseSupportDashboard, displayRoleLabel } from '@/lib/rules';
 import { formatCurrency, formatDate, formatNumber } from '@/lib/format';
-import { approveArtist as approveArtistApi, listArtists, rejectArtist as rejectArtistApi } from '@/lib/api/artists';
+import { approveArtist as approveArtistApi, listArtists, pendingArtists as listPendingArtists, rejectArtist as rejectArtistApi } from '@/lib/api/artists';
 import { addTicketMessage, closeTicket as closeTicketApi, listTickets } from '@/lib/api/tickets';
 import { getAdminReport, listPayouts, markPayoutPaid } from '@/lib/api/reports';
 import { listPlans, updatePricing } from '@/lib/api/subscriptions';
@@ -78,7 +78,7 @@ const dashboardText = {
       pending: 'در انتظار تایید',
       noSamples: 'نمونه کاری ثبت نشده است.',
       biography: 'بیوگرافی',
-      playSample: 'دانلود نمونه',
+      playSample: 'دانلود فایل MP3 نمونه',
       downloadUnavailable: 'فایل قابل دانلود برای این نمونه ذخیره نشده است.',
       rejectionReason: 'دلیل رد درخواست',
       rejectionPlaceholder: 'در صورت رد درخواست، دلیل را اینجا بنویسید.',
@@ -179,7 +179,7 @@ const dashboardText = {
       pending: 'Pending approval',
       noSamples: 'No sample works have been submitted.',
       biography: 'Biography',
-      playSample: 'Download sample',
+      playSample: 'Download MP3 sample',
       downloadUnavailable: 'No downloadable file is stored for this sample.',
       rejectionReason: 'Rejection reason',
       rejectionPlaceholder: 'If rejecting the request, write the reason here.',
@@ -267,10 +267,21 @@ export default function DashboardPage() {
   const isAdmin = currentUser ? canUseAdminPricing(currentUser.role) : false;
   const dashboardTitle = currentUser?.role === 'admin' ? 'admin' : 'support';
 
+  const refreshVerificationRequests = useCallback(async () => {
+    const requests = await listPendingArtists();
+    setArtists((items) => [
+      ...requests,
+      ...items.filter(
+        (artist) => artist.status !== 'pending' && !requests.some((request) => request.id === artist.id),
+      ),
+    ]);
+  }, []);
+
   const loadDashboard = async () => {
     if (!currentUser || !canUseSupportDashboard(currentUser.role)) return;
     const results = await Promise.allSettled([
       listArtists(),
+      listPendingArtists(),
       listTickets(),
       isAdmin ? listPayouts() : Promise.resolve([]),
       isAdmin ? listPlans() : Promise.resolve([]),
@@ -278,14 +289,18 @@ export default function DashboardPage() {
     ]);
     const pick = <TValue,>(index: number, fallback: TValue): TValue =>
       results[index].status === 'fulfilled' ? (results[index] as PromiseFulfilledResult<TValue>).value : fallback;
-    const nextArtists = pick<Artist[]>(0, []);
-    const nextTickets = pick<Ticket[]>(1, []);
-    const nextRows = pick<AuditRow[]>(2, []);
-    const nextPlans = pick<import('@/types/domain').SubscriptionPlan[]>(3, []);
+    const approvedArtists = pick<Artist[]>(0, []);
+    const verificationRequests = pick<Artist[]>(1, []);
+    const nextArtists = [...verificationRequests, ...approvedArtists.filter(
+      (artist) => !verificationRequests.some((request) => request.id === artist.id),
+    )];
+    const nextTickets = pick<Ticket[]>(2, []);
+    const nextRows = pick<AuditRow[]>(3, []);
+    const nextPlans = pick<import('@/types/domain').SubscriptionPlan[]>(4, []);
     setArtists(nextArtists);
     setTickets(nextTickets);
     setStoredAuditRows(nextRows);
-    setAdminReport(pick<AdminReport | null>(4, null));
+    setAdminReport(pick<AdminReport | null>(5, null));
     setPricing({
       silver: nextPlans.find((plan) => plan.code === 'silver')?.monthlyPrice ?? 0,
       gold: nextPlans.find((plan) => plan.code === 'gold')?.monthlyPrice ?? 0,
@@ -298,8 +313,25 @@ export default function DashboardPage() {
   }, [currentUser?.id, currentUser?.role]);
 
   useEffect(() => {
-    const query = new URLSearchParams(window.location.search).get('section');
+    if (!currentUser || !canUseSupportDashboard(currentUser.role)) return;
+    const refresh = () => void refreshVerificationRequests().catch(() => undefined);
+    const timer = window.setInterval(refresh, 20000);
+    window.addEventListener('verification-requests-refresh', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('verification-requests-refresh', refresh);
+    };
+  }, [currentUser, refreshVerificationRequests]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const query = params.get('section');
+    const requestedArtistId = params.get('artist');
     if (query === 'verification' || query === 'tickets' || query === 'audit' || query === 'pricing') setActiveSection(query);
+    if (requestedArtistId) {
+      setActiveSection('verification');
+      setSelectedArtistId(requestedArtistId);
+    }
     const handleSectionChange = (event: Event) => {
       const section = (event as CustomEvent<DashboardSection>).detail;
       if (section) setActiveSection(section);
@@ -372,12 +404,12 @@ export default function DashboardPage() {
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not close ticket.'); }
   };
 
-  const downloadArtistSample = async (sample: ArtistSampleWork) => {
-    if (!sample.fileUrl) return;
+  const downloadArtistSample = (sample: ArtistSampleWork) => {
+    const downloadUrl = sample.downloadUrl || sample.fileUrl;
+    if (!downloadUrl) return;
     const link = document.createElement('a');
-    link.href = sample.fileUrl;
-    link.download = sample.name || 'artist-sample';
-    link.target = '_blank';
+    link.href = downloadUrl;
+    link.download = sample.name || 'artist-sample.mp3';
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -425,7 +457,14 @@ export default function DashboardPage() {
       {error ? <div className="card" style={{ borderColor: "rgba(239,68,68,.45)", marginBottom: 16 }}>{error}</div> : null}
       <PageHeader
         title={dashboardTitle}
-        actions={<span className="badge">{t.currentRole}: {displayRoleLabel(currentUser.role, language)}</span>}
+        actions={
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <span className="badge">{t.currentRole}: {displayRoleLabel(currentUser.role, language)}</span>
+            <span className={pendingArtists.length ? 'badge warning' : 'badge'}>
+              {pendingArtists.length} {t.verification.requestCount}
+            </span>
+          </div>
+        }
       />
   
       {/* 🌟 ۱. کلاس قدیمی "dashboard-shell" را به "dashboard-main-content-wrapper" تغییر دادیم */}
@@ -452,9 +491,12 @@ export default function DashboardPage() {
                             <td>{artist.name}</td>
                             <td>{artist.email}</td>
                             <td>
-                              <button className="btn-view-action" type="button" onClick={() => setSelectedArtistId(artist.id)} title={t.verification.viewSamples}>
-                                <i className="fas fa-eye"></i> 
-                              </button>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <span className="badge">{artist.sampleCount ?? artist.sampleWorkFiles?.length ?? artist.sampleWorks.length}</span>
+                                <button className="btn-view-action" type="button" onClick={() => setSelectedArtistId(artist.id)} title={t.verification.viewSamples}>
+                                  <i className="fas fa-eye"></i>
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -471,6 +513,11 @@ export default function DashboardPage() {
                     {/* 🌟 بج زرد رنگ و آن متن خطی اضافه کلاً حذف شدند تا ظاهر پنل نفس بکشد */}
                     <h3>{selectedArtist.name}</h3>
                     <p className="muted">{selectedArtist.email}</p>
+                    <p className="muted" style={{ marginTop: 6, fontSize: 12 }}>
+                      {language === 'fa' ? 'زمان ارسال درخواست' : 'Submitted'}: {selectedArtist.submittedAt ? formatDate(selectedArtist.submittedAt) : '—'}
+                      {' · '}
+                      {selectedArtist.sampleCount ?? selectedArtistSamples.length} {language === 'fa' ? 'نمونه صوتی' : 'audio sample(s)'}
+                    </p>
                     <div className="form-row" style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '12px' }}>
                       <label className="label" style={{ fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.5px', opacity: 0.6 }}>
                         {t.verification.biography}
@@ -490,12 +537,13 @@ export default function DashboardPage() {
                           <span style={{ fontSize: '14px', fontWeight: 500 }}>
                             <i className="fas fa-music" style={{ marginRight: '8px', opacity: 0.5 }}></i>
                             {sample.name}
+                            {sample.size ? <small className="muted" style={{ marginInlineStart: 8 }}>({Math.ceil(sample.size / 1024)} KB)</small> : null}
                           </span>
                           <button
                             className="btn-view-action"
                             type="button"
-                            title={sample.fileUrl ? t.verification.playSample : t.verification.downloadUnavailable}
-                            disabled={!sample.fileUrl}
+                            title={(sample.downloadUrl || sample.fileUrl) ? t.verification.playSample : t.verification.downloadUnavailable}
+                            disabled={!(sample.downloadUrl || sample.fileUrl)}
                             onClick={() => downloadArtistSample(sample)}
                           >
                             <i className="fas fa-download" style={{ fontSize: '11px', marginLeft: '2px' }}></i>

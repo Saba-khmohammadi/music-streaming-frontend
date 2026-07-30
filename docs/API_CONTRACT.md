@@ -9,7 +9,7 @@ Base URL: `/api/v1/`. JSON uses camelCase. File endpoints use `multipart/form-da
 | `GET /health/` | service status | Public | — |
 | `GET /auth/csrf/` | sets CSRF cookie | Public | — |
 | `POST /auth/register/listener/` | displayName, email, password/confirm, birthDate, gender, privacyAccepted → user | Public | 400 duplicate/weak password/privacy |
-| `POST /auth/register/artist/` | artistName, biography, credentials, `sampleWorks[]` → pending artist user | Public | 400 duplicate/invalid files |
+| `POST /auth/register/artist/` | artistName, biography, credentials, `sampleWorks[]` → artist user with mandatory `pending` verification status | Public | 400 duplicate/invalid files |
 | `POST /auth/login/` | email/password → user + HttpOnly cookies | Public | 400 invalid credentials |
 | `POST /auth/refresh/` | refresh cookie + CSRF → rotated cookies/user | Public with refresh cookie | 403 missing/expired/CSRF |
 | `POST /auth/logout/` | blacklist refresh and clear cookies | Authenticated | 401/403 |
@@ -40,8 +40,8 @@ Base URL: `/api/v1/`. JSON uses camelCase. File endpoints use `multipart/form-da
 | `POST /albums/`, `PATCH/DELETE /albums/{id}/` | own album management | Verified owning artist |
 | `GET /tracks/`, `GET /tracks/{id}/` | eligible tracks; search/order by release/listener count | Authenticated; early access filtered |
 | `POST /tracks/`, `PATCH/DELETE /tracks/{id}/` | audio/cover/metadata management | Verified owning artist |
-| `POST /tracks/{id}/play/` | atomically authorize/register one stream event and return a short-lived signed stream URL | Authenticated; 403 unavailable, 429 Base limit |
-| `GET /tracks/{id}/stream/?token=...` | protected bytes with HTTP Range; token must match user, track and StreamEvent | Eligible user/owner; 403 missing/invalid/expired token, 206/416 Range |
+| `POST /tracks/{id}/play/` | atomically authorize and register one stream event; returns stream URL | Authenticated; 403 unavailable, 429 Base limit |
+| `GET /tracks/{id}/stream/` | protected bytes with HTTP Range | Eligible user/owner; 206/416 |
 | `GET /tracks/{id}/download/` | original file as attachment | Silver/Gold and eligible track |
 
 ## Playlists and notifications
@@ -75,7 +75,7 @@ Base URL: `/api/v1/`. JSON uses camelCase. File endpoints use `multipart/form-da
 | `PATCH /plans/pricing/` | integer IRR Silver/Gold monthly prices | Admin |
 | `GET /subscriptions/current/` | effective plan/start/end/status | Authenticated |
 | `DELETE /subscriptions/current/` | explicit cancellation/return to Base | Owner |
-| `POST /payments/checkout/` | `{plan,durationMonths}`; backend calculates amount | Listener only; Base→Silver/Gold, Silver→Gold, Gold denied |
+| `POST /payments/checkout/` | `{plan,durationMonths}`; backend calculates amount | Authenticated |
 | `GET/POST /payments/callback/` | gateway callback and server verification | Gateway/Public; idempotent |
 | `GET /payments/{transactionId}/` | own transaction status | Transaction owner |
 
@@ -90,7 +90,3 @@ Base URL: `/api/v1/`. JSON uses camelCase. File endpoints use `multipart/form-da
 | `POST /payouts/{id}/mark_paid/` | settle once with actor/timestamp | Admin |
 
 OpenAPI is generated from the running code at `/api/schema/`; Swagger and Redoc are the exhaustive machine-readable reference.
-
-### Scheduled subscription lifecycle
-
-`python manage.py process_subscription_expiry` idempotently creates near-expiry and expiry notifications and marks stale paid subscriptions expired.

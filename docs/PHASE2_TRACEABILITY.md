@@ -32,14 +32,3 @@ Evidence maps Sections 3.1–3.9 and checklist 6.2 to actual code. `IMPLEMENTED 
 | 6.2-BONUS | Optional advanced player/recommender/group listening | none claimed | — | — | — | N/A |
 
 | Password recovery email | User password hashing, SMTP, token blacklist | `POST /api/v1/auth/password-reset/` | `/login` Forgot password form | auth recovery tests | Implemented: generated numeric password replaces old password and is emailed |
-
-## v11 final audit additions
-
-| Requirement | Actual evidence added in v11 | Test evidence | Status |
-|---|---|---|---|
-| Playback registration cannot be bypassed | `core/services/playback.py` signed token; `TrackViewSet.play/stream` | direct stream denial, token user binding, Range through authorised URL | Implemented |
-| Subscription expiry warnings/expiry notification | `process_subscription_lifecycle`; `process_subscription_expiry` command | idempotent warning/expiry test | Implemented |
-| Transaction callback identity | conditional unique gateway/authority constraint, migration `0002` | payment callback/idempotency tests | Implemented |
-| One active subscription | conditional unique user constraint, migration `0002` | activation/extension/expiry tests | Implemented |
-| Correct admin subscription distribution | listener-only aggregate selector | staff/artist exclusion test | Implemented |
-| Listener-only subscription purchase | payment service role check and Settings UI guard | support/admin denial test | Implemented |

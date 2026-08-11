@@ -55,12 +55,45 @@ def artist_aggregate(artist: ArtistProfile, month: date | None = None) -> dict:
 
 def support_aggregate() -> dict:
     statuses = {row["status"]: row["count"] for row in Ticket.objects.values("status").annotate(count=Count("id"))}
+    month = normalize_month()
+    now = timezone.now()
+    effective_end = Q(subscriptions__end_at__isnull=True) | Q(subscriptions__end_at__gt=now)
+    subscription_distribution = {
+        code: User.objects.filter(
+            Q(is_deleted=False, subscriptions__plan_id=code, subscriptions__status="active") & effective_end
+        ).distinct().count()
+        for code in [SubscriptionPlan.Code.SILVER, SubscriptionPlan.Code.GOLD]
+    }
+    paid_user_ids = User.objects.filter(
+        Q(
+            subscriptions__status="active",
+            subscriptions__plan_id__in=[SubscriptionPlan.Code.SILVER, SubscriptionPlan.Code.GOLD],
+        ) & effective_end
+    ).values("id")
+    subscription_distribution[SubscriptionPlan.Code.BASE] = (
+        User.objects.filter(is_deleted=False).exclude(id__in=paid_user_ids).count()
+    )
+    revenue = PaymentTransaction.objects.filter(
+        status=PaymentTransaction.Status.SUCCESSFUL,
+        verified_at__year=month.year,
+        verified_at__month=month.month,
+    ).aggregate(total=Coalesce(Sum("amount_irr"), 0))["total"]
     return {
         "pendingArtistCount": ArtistProfile.objects.filter(status=ArtistProfile.Status.PENDING).count(),
         "tickets": {
             "open": statuses.get(Ticket.Status.OPEN, 0),
             "answered": statuses.get(Ticket.Status.ANSWERED, 0),
             "closed": statuses.get(Ticket.Status.CLOSED, 0),
+        },
+        # Support may observe the current subscription business state, but price mutation
+        # remains protected by IsAdminRole on /plans/pricing/.
+        "subscriptionDistribution": subscription_distribution,
+        "subscriptionRevenue": revenue,
+        "planPrices": {
+            plan.code: plan.monthly_price_irr
+            for plan in SubscriptionPlan.objects.filter(
+                code__in=[SubscriptionPlan.Code.SILVER, SubscriptionPlan.Code.GOLD]
+            )
         },
     }
 

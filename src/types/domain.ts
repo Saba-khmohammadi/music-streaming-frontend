@@ -198,6 +198,9 @@ export interface ArtistReport {
 export interface SupportReport {
   pendingArtistCount: number;
   tickets: { open: number; answered: number; closed: number };
+  subscriptionDistribution: Record<SubscriptionTier, number>;
+  subscriptionRevenue: number;
+  planPrices: Partial<Record<SubscriptionTier, number>>;
 }
 
 export interface AdminReport {

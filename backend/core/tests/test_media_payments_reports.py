@@ -330,3 +330,48 @@ def test_listener_cannot_download_artist_verification_sample(
 
     response = api_client.get(f"/api/v1/artists/{profile.id}/samples/{sample.id}/download/")
     assert response.status_code == 403
+
+
+def test_support_can_see_current_prices_and_subscription_revenue_but_cannot_update_prices(api_client, support_user, listener, plans):
+    PaymentTransaction.objects.create(
+        user=listener,
+        plan=plans["gold"],
+        duration_months=1,
+        amount_irr=plans["gold"].monthly_price_irr,
+        gateway="fake",
+        gateway_authority="support-visible-success",
+        status=PaymentTransaction.Status.SUCCESSFUL,
+        verified_at=timezone.now(),
+    )
+    api_client.force_authenticate(support_user)
+    report = api_client.get("/api/v1/reports/support/")
+    assert report.status_code == 200
+    assert report.data["planPrices"]["gold"] == plans["gold"].monthly_price_irr
+    assert report.data["subscriptionRevenue"] >= plans["gold"].monthly_price_irr
+
+    denied = api_client.patch("/api/v1/plans/pricing/", {"gold": 999999}, format="json")
+    assert denied.status_code == 403
+
+
+def test_successful_payment_cancels_other_stale_pending_attempts(api_client, listener, plans):
+    stale = PaymentTransaction.objects.create(
+        user=listener,
+        plan=plans["silver"],
+        duration_months=1,
+        amount_irr=plans["silver"].monthly_price_irr,
+        gateway="fake",
+        gateway_authority="stale-pending",
+        status=PaymentTransaction.Status.PENDING,
+    )
+    api_client.force_authenticate(listener)
+    checkout = api_client.post("/api/v1/payments/checkout/", {"plan": "gold", "durationMonths": 1}, format="json")
+    assert checkout.status_code == 201
+    stale.refresh_from_db()
+    assert stale.status == PaymentTransaction.Status.CANCELLED
+
+    authority = checkout.data["transaction"]["authority"]
+    callback = api_client.get(f"/api/v1/payments/callback/?authority={authority}&status=OK")
+    assert callback.status_code == 302
+    current = PaymentTransaction.objects.get(gateway_authority=authority)
+    assert current.status == PaymentTransaction.Status.SUCCESSFUL
+    assert not PaymentTransaction.objects.filter(user=listener, status=PaymentTransaction.Status.PENDING).exists()

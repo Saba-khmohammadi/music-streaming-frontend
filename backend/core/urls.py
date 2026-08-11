@@ -1,5 +1,6 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
+from .views import recommend_tracks
 
 from core.views import (
     AdminReportView,
@@ -64,4 +65,6 @@ urlpatterns = [
     path("reports/support/", SupportReportView.as_view(), name="support-report"),
     path("reports/admin/", AdminReportView.as_view(), name="admin-report"),
     path("", include(router.urls)),
+    path('api/v1/recommend/', recommend_tracks, name='recommend-tracks'),
+
 ]

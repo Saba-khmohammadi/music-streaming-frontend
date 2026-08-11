@@ -29,7 +29,10 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
+# ✅ فقط این یک خط import باقی می‌مونه
+from core.recommender.recommender import get_recommended_tracks
 from core.authentication import enforce_csrf
+
 from core.media import ranged_file_response
 from core.models import (
     Album,
@@ -112,8 +115,6 @@ def _set_auth_cookies(response: Response, refresh: RefreshToken) -> None:
 def _clear_auth_cookies(response: Response) -> None:
     response.delete_cookie(settings.JWT_ACCESS_COOKIE, path="/")
     response.delete_cookie(settings.JWT_REFRESH_COOKIE, path="/api/v1/auth/")
-
-
 
 
 @api_view(["GET"])
@@ -523,6 +524,7 @@ class HomeView(APIView):
             .order_by("-stream_count", "-release_at")[:12]
         )
         early = Track.objects.none()
+        recommended_tracks = []
         if effective.plan.can_early_access:
             early = (
                 Track.objects.filter(early_filter)
@@ -533,6 +535,7 @@ class HomeView(APIView):
                     stream_count=Count("stream_events"),
                 )[:12]
             )
+        recommended_tracks = get_recommended_tracks(request.user)  # این خط با import صحیح کار می‌کنه
         return Response(
             {
                 "recentlyPlayed": TrackSerializer(recent_tracks, many=True, context={"request": request}).data,
@@ -543,6 +546,11 @@ class HomeView(APIView):
                     request.user.playlists.prefetch_related("playlist_tracks")[:6],
                     many=True,
                     context={"request": request},
+                ).data,
+                "recommendedTracks": TrackSerializer(
+                    recommended_tracks,
+                    many=True,
+                    context={"request": request}
                 ).data,
             }
         )
@@ -569,6 +577,7 @@ class AlbumViewSet(viewsets.ModelViewSet):
         if self.action in {"create", "update", "partial_update", "destroy"} or self.request.query_params.get("owned") == "true":
             return [IsVerifiedArtist()]
         return super().get_permissions()
+
 
 class TrackViewSet(viewsets.ModelViewSet):
     serializer_class = TrackSerializer
@@ -986,6 +995,26 @@ class PayoutViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                 link="/artist/manage",
             )
         return Response(self.get_serializer(payout).data)
+
+
+# ===================== ویو جدید =====================
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def recommend_tracks(request):
+    """
+    Endpoint for personalized track recommendations based on user listening history.
+    """
+    user = request.user
+    limit = request.GET.get('limit', 12)
+    try:
+        limit = int(limit)
+    except ValueError:
+        limit = 12
+
+    tracks = get_recommended_tracks(user, limit=limit)
+    serializer = TrackSerializer(tracks, many=True, context={'request': request})
+    return Response(serializer.data)
+# ====================================================
 
 
 def _parse_month(raw: str | None) -> date | None:

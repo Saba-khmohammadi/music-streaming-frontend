@@ -34,6 +34,13 @@ def initiate_checkout(
         raise ValueError("The selected subscription plan is unavailable.") from exc
     amount = calculate_amount(plan, duration_months)
     selected_gateway = gateway or get_payment_gateway()
+    # A new checkout supersedes older unfinished attempts for the same user.
+    # This keeps the payment history from showing an obsolete Pending row after
+    # the user completes a later payment successfully.
+    PaymentTransaction.objects.filter(
+        user=user,
+        status=PaymentTransaction.Status.PENDING,
+    ).update(status=PaymentTransaction.Status.CANCELLED, updated_at=timezone.now())
     transaction_record = PaymentTransaction.objects.create(
         user=user,
         plan=plan,
@@ -98,6 +105,15 @@ def verify_callback(
         ]
     )
     if result.successful:
+        # Once this payment is successful, any other unfinished attempts for this
+        # user are stale and should no longer appear as Pending in the UI.
+        PaymentTransaction.objects.filter(
+            user=transaction_record.user,
+            status=PaymentTransaction.Status.PENDING,
+        ).exclude(pk=transaction_record.pk).update(
+            status=PaymentTransaction.Status.CANCELLED,
+            updated_at=timezone.now(),
+        )
         activate_paid_subscription(transaction_record)
         create_notification(
             transaction_record.user,

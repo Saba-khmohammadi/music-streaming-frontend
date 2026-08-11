@@ -15,6 +15,7 @@ import type { CurrentSubscription, PaymentTransaction, SubscriptionPlan, Subscri
 function SettingsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const transactionId = searchParams.get('transaction');
   const { currentUser, updatePreferences, deleteCurrentAccount, refreshSession } = useAuth();
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
@@ -28,30 +29,43 @@ function SettingsContent() {
   useEffect(() => {
     if (!currentUser) return;
     setSelectedSound(currentUser.preferences.systemSound);
-    void Promise.all([listPlans(), currentSubscription(), listPayments()])
+    // On a gateway return, the dedicated payment-result effect below owns the
+    // payment list so a parallel initial request cannot overwrite a successful
+    // status with stale Pending data.
+    const paymentsRequest = transactionId ? Promise.resolve<PaymentTransaction[]>([]) : listPayments();
+    void Promise.all([listPlans(), currentSubscription(), paymentsRequest])
       .then(([nextPlans, nextSubscription, nextPayments]) => {
         setPlans(nextPlans);
         setSubscription(nextSubscription);
-        setPayments(nextPayments);
+        if (!transactionId) setPayments(nextPayments);
       })
       .catch((reason) => setError(reason instanceof Error ? reason.message : 'Could not load subscription information.'));
-  }, [currentUser?.id, currentUser?.preferences.systemSound]);
+  }, [currentUser?.id, currentUser?.preferences.systemSound, transactionId]);
 
   useEffect(() => {
-    const transactionId = searchParams.get('transaction');
     const fallbackStatus = searchParams.get('status') || searchParams.get('payment');
     if (!transactionId) {
       if (fallbackStatus) setSavedMessage(`Payment result: ${fallbackStatus}.`);
       return;
     }
-    void Promise.all([paymentStatus(transactionId), currentSubscription(), listPayments(), refreshSession()])
-      .then(([transaction, nextSubscription, nextPayments]) => {
+    void (async () => {
+      try {
+        // Read the callback transaction first, then load the history after the
+        // backend has finalized it. This makes Successful the stable final state.
+        const transaction = await paymentStatus(transactionId);
+        const [nextSubscription, nextPayments] = await Promise.all([currentSubscription(), listPayments()]);
+        const stablePayments = nextPayments.map((payment) =>
+          payment.id === transaction.id ? transaction : payment,
+        );
         setSavedMessage(`Payment result: ${transaction.status}.`);
         setSubscription(nextSubscription);
-        setPayments(nextPayments);
-      })
-      .catch((reason) => setError(reason instanceof Error ? reason.message : 'Could not verify payment result.'));
-  }, [refreshSession, searchParams]);
+        setPayments(stablePayments);
+        await refreshSession();
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : 'Could not verify payment result.');
+      }
+    })();
+  }, [refreshSession, searchParams, transactionId]);
 
   if (!currentUser) return <AppShell><div /></AppShell>;
   const language = currentUser.preferences.language;

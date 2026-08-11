@@ -9,9 +9,9 @@ import { calculateArtistReward, canUseAdminPricing, canUseSupportDashboard, disp
 import { formatCurrency, formatDate, formatNumber } from '@/lib/format';
 import { approveArtist as approveArtistApi, listArtists, pendingArtists as listPendingArtists, rejectArtist as rejectArtistApi } from '@/lib/api/artists';
 import { addTicketMessage, closeTicket as closeTicketApi, listTickets } from '@/lib/api/tickets';
-import { getAdminReport, listPayouts, markPayoutPaid } from '@/lib/api/reports';
+import { getAdminReport, getSupportReport, listPayouts, markPayoutPaid } from '@/lib/api/reports';
 import { listPlans, updatePricing } from '@/lib/api/subscriptions';
-import type { AdminReport, Artist, ArtistSampleWork, AuditRow, SubscriptionPricing, Ticket, UserPreferences } from '@/types/domain';
+import type { AdminReport, Artist, ArtistSampleWork, AuditRow, SubscriptionPricing, SupportReport, Ticket, UserPreferences } from '@/types/domain';
 
 type DashboardSection = 'verification' | 'tickets' | 'audit' | 'pricing';
 type Language = UserPreferences['language'];
@@ -63,7 +63,7 @@ const dashboardText = {
       },
       pricing: {
         title: 'اشتراک‌ها و گزارش‌ها',
-        description: 'تغییر قیمت و گزارش درآمدی'
+        description: 'مشاهده قیمت‌های اشتراک و گزارش درآمدی'
       }
     },
     verification: {
@@ -132,8 +132,6 @@ const dashboardText = {
       silver: 'نقره‌ای',
       gold: 'طلایی',
       subscriptionRevenue: 'درآمد اشتراک ماه جاری',
-      paidRewards: 'پاداش‌های تسویه شده',
-      pendingRewards: 'پاداش‌های در انتظار پرداخت'
     },
     notifications: {
       approvedTitle: 'درخواست هنرمندی تایید شد',
@@ -164,7 +162,7 @@ const dashboardText = {
       },
       pricing: {
         title: 'Subscriptions and reports',
-        description: 'Update prices and view revenue reports'
+        description: 'View subscription prices and revenue reports'
       }
     },
     verification: {
@@ -233,8 +231,6 @@ const dashboardText = {
       silver: 'Silver',
       gold: 'Gold',
       subscriptionRevenue: 'Current month subscription revenue',
-      paidRewards: 'Paid rewards',
-      pendingRewards: 'Pending rewards'
     },
     notifications: {
       approvedTitle: 'Artist request approved',
@@ -253,6 +249,7 @@ export default function DashboardPage() {
   const [storedAuditRows, setStoredAuditRows] = useState<AuditRow[]>([]);
   const [pricing, setPricing] = useState<SubscriptionPricing>({ silver: 0, gold: 0 });
   const [adminReport, setAdminReport] = useState<AdminReport | null>(null);
+  const [supportReport, setSupportReport] = useState<SupportReport | null>(null);
   const [selectedArtistId, setSelectedArtistId] = useState<string | null>(null);
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
@@ -284,8 +281,9 @@ export default function DashboardPage() {
       listPendingArtists(),
       listTickets(),
       isAdmin ? listPayouts() : Promise.resolve([]),
-      isAdmin ? listPlans() : Promise.resolve([]),
+      listPlans(),
       isAdmin ? getAdminReport() : Promise.resolve(null),
+      !isAdmin ? getSupportReport() : Promise.resolve(null),
     ]);
     const pick = <TValue,>(index: number, fallback: TValue): TValue =>
       results[index].status === 'fulfilled' ? (results[index] as PromiseFulfilledResult<TValue>).value : fallback;
@@ -301,6 +299,7 @@ export default function DashboardPage() {
     setTickets(nextTickets);
     setStoredAuditRows(nextRows);
     setAdminReport(pick<AdminReport | null>(5, null));
+    setSupportReport(pick<SupportReport | null>(6, null));
     setPricing({
       silver: nextPlans.find((plan) => plan.code === 'silver')?.monthlyPrice ?? 0,
       gold: nextPlans.find((plan) => plan.code === 'gold')?.monthlyPrice ?? 0,
@@ -322,6 +321,32 @@ export default function DashboardPage() {
       window.removeEventListener('verification-requests-refresh', refresh);
     };
   }, [currentUser, refreshVerificationRequests]);
+
+  useEffect(() => {
+    if (!currentUser || !canUseSupportDashboard(currentUser.role) || activeSection !== 'pricing') return;
+    const refreshFinancialOverview = async () => {
+      try {
+        const [nextPlans, nextReport] = await Promise.all([
+          listPlans(),
+          isAdmin ? getAdminReport() : getSupportReport(),
+        ]);
+        setPricing({
+          silver: nextPlans.find((plan) => plan.code === 'silver')?.monthlyPrice ?? 0,
+          gold: nextPlans.find((plan) => plan.code === 'gold')?.monthlyPrice ?? 0,
+        });
+        if (isAdmin) {
+          setAdminReport(nextReport as AdminReport);
+        } else {
+          setSupportReport(nextReport as SupportReport);
+        }
+      } catch {
+        // Keep the last known values; the normal dashboard error path handles initial-load failures.
+      }
+    };
+    void refreshFinancialOverview();
+    const timer = window.setInterval(() => void refreshFinancialOverview(), 10000);
+    return () => window.clearInterval(timer);
+  }, [activeSection, currentUser, isAdmin]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -442,15 +467,14 @@ export default function DashboardPage() {
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not update prices.'); }
   };
 
-  const baseCount = adminReport?.subscriptionDistribution.base ?? users.filter((user) => user.subscription === 'base').length;
-  const silverCount = adminReport?.subscriptionDistribution.silver ?? users.filter((user) => user.subscription === 'silver').length;
-  const goldCount = adminReport?.subscriptionDistribution.gold ?? users.filter((user) => user.subscription === 'gold').length;
+  const financialReport = adminReport ?? supportReport;
+  const baseCount = financialReport?.subscriptionDistribution.base ?? users.filter((user) => user.subscription === 'base').length;
+  const silverCount = financialReport?.subscriptionDistribution.silver ?? users.filter((user) => user.subscription === 'silver').length;
+  const goldCount = financialReport?.subscriptionDistribution.gold ?? users.filter((user) => user.subscription === 'gold').length;
   const totalSubscriptions = Math.max(baseCount + silverCount + goldCount, 1);
   const baseDeg = (baseCount / totalSubscriptions) * 360;
   const silverDeg = baseDeg + (silverCount / totalSubscriptions) * 360;
-  const subscriptionRevenue = adminReport?.subscriptionRevenue ?? 0;
-  const paidRewards = adminReport?.payoutTotals.paid ?? auditRows.filter((row) => row.status === 'paid').reduce((sum, row) => sum + row.reward, 0);
-  const pendingRewards = adminReport?.payoutTotals.pending ?? auditRows.filter((row) => row.status === 'pending').reduce((sum, row) => sum + row.reward, 0);
+  const subscriptionRevenue = financialReport?.subscriptionRevenue ?? 0;
 
   return (
     <AppShell>
@@ -809,7 +833,30 @@ export default function DashboardPage() {
                     ) : null}
                   </form>
                 </section>
-              ) : null}
+              ) : (
+                <section className="card">
+                  <div className="verification-header-zone" style={{ marginBottom: '24px' }}>
+                    <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700 }}>
+                      {language === 'fa' ? 'قیمت‌های فعلی اشتراک' : 'Current subscription prices'}
+                    </h2>
+                    <p style={{ margin: '6px 0 0', fontSize: '13px', color: 'var(--muted)' }}>
+                      {language === 'fa'
+                        ? 'پشتیبان می‌تواند قیمت‌های بروزشده را مشاهده کند، اما امکان تغییر مستقیم قیمت‌ها فقط برای مدیر سامانه است.'
+                        : 'Support can see the latest prices, but only the system admin can edit them.'}
+                    </p>
+                  </div>
+                  <div className="stats" style={{ gap: '12px' }}>
+                    <div className="stat">
+                      <strong className="tabular-nums">{formatCurrency(pricing.silver)}</strong>
+                      <span className="muted">{t.pricing.silverPrice}</span>
+                    </div>
+                    <div className="stat">
+                      <strong className="tabular-nums">{formatCurrency(pricing.gold)}</strong>
+                      <span className="muted">{t.pricing.goldPrice}</span>
+                    </div>
+                  </div>
+                </section>
+              )}
 
               {/* کارت نمودار و آمارهای کلان سایت */}
               <section className="card highlight">
@@ -833,19 +880,19 @@ export default function DashboardPage() {
                   </div>
                 </div>
                 
-                {/* باکس سه تایی آمارهای مالی انتهای صفحه */}
+                {/* خلاصه مالی: فقط درآمد اشتراک و قیمت‌های فعلی؛ Paid/Pending Rewards حذف شده‌اند. */}
                 <div className="stats dashboard-stats" style={{ marginTop: '24px', gap: '12px' }}>
                   <div className="stat" style={{ background: 'rgba(0,0,0,0.2)', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.03)' }}>
                     <strong className="tabular-nums" style={{ color: '#fff' }}>{formatCurrency(subscriptionRevenue)}</strong>
                     <span className="muted" style={{ fontSize: '12px' }}>{t.pricing.subscriptionRevenue}</span>
                   </div>
                   <div className="stat" style={{ background: 'rgba(0,0,0,0.2)', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.03)' }}>
-                    <strong className="tabular-nums" style={{ color: '#22c55e' }}>{formatCurrency(paidRewards)}</strong>
-                    <span className="muted" style={{ fontSize: '12px' }}>{t.pricing.paidRewards}</span>
+                    <strong className="tabular-nums" style={{ color: '#cbd5e1' }}>{formatCurrency(pricing.silver)}</strong>
+                    <span className="muted" style={{ fontSize: '12px' }}>{t.pricing.silverPrice}</span>
                   </div>
                   <div className="stat" style={{ background: 'rgba(0,0,0,0.2)', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.03)' }}>
-                    <strong className="tabular-nums" style={{ color: '#fbbf24' }}>{formatCurrency(pendingRewards)}</strong>
-                    <span className="muted" style={{ fontSize: '12px' }}>{t.pricing.pendingRewards}</span>
+                    <strong className="tabular-nums" style={{ color: '#f59e0b' }}>{formatCurrency(pricing.gold)}</strong>
+                    <span className="muted" style={{ fontSize: '12px' }}>{t.pricing.goldPrice}</span>
                   </div>
                 </div>
               </section>

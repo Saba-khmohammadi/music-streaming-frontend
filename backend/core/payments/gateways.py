@@ -52,11 +52,17 @@ class ZarinpalSandboxGateway(PaymentGateway):
         payload = {
             "merchant_id": self.merchant_id,
             "amount": amount_irr,
+            "currency": "IRR",
             "callback_url": callback_url,
             "description": description,
             "metadata": {"email": email},
         }
-        response = requests.post(settings.ZARINPAL_REQUEST_URL, json=payload, timeout=15)
+        response = requests.post(
+            settings.ZARINPAL_REQUEST_URL,
+            json=payload,
+            headers={"Accept": "application/json", "Content-Type": "application/json"},
+            timeout=15,
+        )
         response.raise_for_status()
         raw = response.json()
         data = raw.get("data") or {}
@@ -79,8 +85,17 @@ class ZarinpalSandboxGateway(PaymentGateway):
         normalized = self.normalize_callback(callback_payload)
         if normalized["status"].upper() != "OK":
             return PaymentVerificationResult(False, "", True, {"callback": normalized})
-        payload = {"merchant_id": self.merchant_id, "amount": amount_irr, "authority": authority}
-        response = requests.post(settings.ZARINPAL_VERIFY_URL, json=payload, timeout=15)
+        payload = {
+            "merchant_id": self.merchant_id,
+            "amount": amount_irr,
+            "authority": authority,
+        }
+        response = requests.post(
+            settings.ZARINPAL_VERIFY_URL,
+            json=payload,
+            headers={"Accept": "application/json", "Content-Type": "application/json"},
+            timeout=15,
+        )
         response.raise_for_status()
         raw = response.json()
         data = raw.get("data") or {}

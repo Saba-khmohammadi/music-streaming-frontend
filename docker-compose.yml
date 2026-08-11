@@ -31,6 +31,9 @@ services:
       PAYMENT_CALLBACK_URL: ${PAYMENT_CALLBACK_URL:-http://localhost:8000/api/v1/payments/callback/}
       PAYMENT_FRONTEND_RETURN_URL: ${PAYMENT_FRONTEND_RETURN_URL:-http://localhost:3000/settings}
       PAYMENT_FAKE_CHECKOUT_URL: ${PAYMENT_FAKE_CHECKOUT_URL:-http://localhost:8000/api/v1/payments/fake/checkout/}
+      ZARINPAL_REQUEST_URL: ${ZARINPAL_REQUEST_URL:-https://sandbox.zarinpal.com/pg/v4/payment/request.json}
+      ZARINPAL_VERIFY_URL: ${ZARINPAL_VERIFY_URL:-https://sandbox.zarinpal.com/pg/v4/payment/verify.json}
+      ZARINPAL_STARTPAY_URL: ${ZARINPAL_STARTPAY_URL:-https://sandbox.zarinpal.com/pg/StartPay/{authority}}
       EMAIL_BACKEND: ${EMAIL_BACKEND:-django.core.mail.backends.console.EmailBackend}
       EMAIL_HOST: ${EMAIL_HOST:-localhost}
       EMAIL_PORT: ${EMAIL_PORT:-25}

@@ -62,6 +62,24 @@ services:
       retries: 20
       start_period: 20s
 
+  recommender-trainer:
+    build: ./backend
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-compose-development-secret-change-before-deploying}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-music}:${POSTGRES_PASSWORD:-music-dev-password}@db:5432/${POSTGRES_DB:-music}
+      MEDIA_ROOT: /app/media
+    volumes:
+      - media_data:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -c "while true; do
+        python manage.py train_recommender;
+        sleep 300;
+      done"
+
   frontend:
     build:
       context: .

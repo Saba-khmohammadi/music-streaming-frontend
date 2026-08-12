@@ -4,7 +4,7 @@ from core.recommender.train import train_recommender
 
 
 class Command(BaseCommand):
-    help = "Train music recommender model"
+    help = "Retrain the music recommender model"
 
     def handle(self, *args, **options):
         self.stdout.write("Starting recommender training...")
@@ -12,7 +12,5 @@ class Command(BaseCommand):
         train_recommender()
 
         self.stdout.write(
-            self.style.SUCCESS(
-                "Recommender training completed successfully!"
-            )
+            self.style.SUCCESS("Recommender training completed successfully.")
         )

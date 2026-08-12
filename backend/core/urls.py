@@ -65,6 +65,6 @@ urlpatterns = [
     path("reports/support/", SupportReportView.as_view(), name="support-report"),
     path("reports/admin/", AdminReportView.as_view(), name="admin-report"),
     path("", include(router.urls)),
-    path('api/v1/recommend/', recommend_tracks, name='recommend-tracks'),
+    path("recommend/", recommend_tracks, name="recommend-tracks"),
 
 ]

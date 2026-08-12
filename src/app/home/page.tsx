@@ -11,8 +11,14 @@ import { getHome, type HomeData } from '@/lib/api/home';
 import { canAccessEarlyRelease, subscriptionLabels } from '@/lib/rules';
 import { formatNumber } from '@/lib/format';
 
-const initialHome: HomeData = { recentlyPlayed: [], latestAlbums: [], trendingTracks: [], earlyAccess: [], recentPlaylists: [] };
-
+const initialHome: HomeData = {
+  recentlyPlayed: [],
+  latestAlbums: [],
+  trendingTracks: [],
+  earlyAccess: [],
+  recentPlaylists: [],
+  recommendedTracks: [],
+};
 export default function HomePage() {
   const { currentUser, artists } = useAuth();
   const [data, setData] = useState<HomeData>(initialHome);
@@ -85,7 +91,24 @@ export default function HomePage() {
       <div className="premium-grid-albums">
         {data.latestAlbums.map((album) => <AlbumCard key={album.id} album={album} artist={artists.find((artist) => artist.id === album.artistId)} />)}
       </div>
+      <div className="premium-section-title">
+  <h2>Recommended For You</h2>
+</div>
 
+  <div className="grid">
+    {data.recommendedTracks.map((track) => (
+      <TrackCard
+        key={track.id}
+        track={track}
+        queueIds={data.recommendedTracks.map((item) => item.id)}
+      />
+    ))}
+    {!loading && !data.recommendedTracks.length ? (
+      <div className="card">
+        <p className="muted">No recommendations available yet.</p>
+      </div>
+    ) : null}
+  </div>
       <div className="premium-section-title"><h2>Popular Public Tracks</h2><Link className="btn-ghost-small" href="/library">View All</Link></div>
       <div className="grid">
         {data.trendingTracks.map((track) => <TrackCard key={track.id} track={track} queueIds={data.trendingTracks.map((item) => item.id)} />)}

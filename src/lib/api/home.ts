@@ -7,6 +7,7 @@ export interface HomeData {
   trendingTracks: Track[];
   earlyAccess: Track[];
   recentPlaylists: Playlist[];
+  recommendedTracks: Track[];
 }
 
 export function getHome(): Promise<HomeData> {

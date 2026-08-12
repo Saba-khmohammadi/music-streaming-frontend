@@ -29,8 +29,9 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
-# ✅ فقط این یک خط import باقی می‌مونه
+from core.recommender.selector import get_best_recommendations
 from core.recommender.recommender import get_recommended_tracks
+from core.recommender.hybrid import get_hybrid_recommendations
 from core.authentication import enforce_csrf
 
 from core.media import ranged_file_response
@@ -524,7 +525,6 @@ class HomeView(APIView):
             .order_by("-stream_count", "-release_at")[:12]
         )
         early = Track.objects.none()
-        recommended_tracks = []
         if effective.plan.can_early_access:
             early = (
                 Track.objects.filter(early_filter)
@@ -535,7 +535,10 @@ class HomeView(APIView):
                     stream_count=Count("stream_events"),
                 )[:12]
             )
-        recommended_tracks = get_recommended_tracks(request.user)  # این خط با import صحیح کار می‌کنه
+
+        # Use the unified selector for recommendations
+        recommended_tracks = get_best_recommendations(request.user, limit=12)
+
         return Response(
             {
                 "recentlyPlayed": TrackSerializer(recent_tracks, many=True, context={"request": request}).data,
@@ -997,7 +1000,7 @@ class PayoutViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         return Response(self.get_serializer(payout).data)
 
 
-# ===================== ویو جدید =====================
+# ===================== Recommendation endpoints =====================
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def recommend_tracks(request):
@@ -1011,10 +1014,29 @@ def recommend_tracks(request):
     except ValueError:
         limit = 12
 
-    tracks = get_recommended_tracks(user, limit=limit)
+    tracks = get_best_recommendations(user, limit=limit)
     serializer = TrackSerializer(tracks, many=True, context={'request': request})
     return Response(serializer.data)
-# ====================================================
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def hybrid_recommend_tracks(request):
+    """
+    Hybrid recommendation endpoint combining content similarity, genre, artist, and popularity.
+    """
+    user = request.user
+    limit = request.GET.get('limit', 12)
+    try:
+        limit = int(limit)
+    except ValueError:
+        limit = 12
+    limit = min(max(limit, 1), 50)
+
+    tracks = get_hybrid_recommendations(user, limit=limit)
+    serializer = TrackSerializer(tracks, many=True, context={'request': request})
+    return Response(serializer.data)
+# =============================================================
 
 
 def _parse_month(raw: str | None) -> date | None:

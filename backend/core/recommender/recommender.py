@@ -84,20 +84,22 @@ def get_recommended_tracks(user, limit=12):
             .order_by("-popularity", "-release_at")[:limit]
         )
 
-    # محاسبه پروفایل کاربر (ترکیب وزنی آهنگ‌های گوش‌شده)
-    user_profile = track_matrix[profile_indices].multiply(weights).sum(axis=0)
-    # تبدیل به آرایه numpy با شکل (1, n_features) برای cosine_similarity
+    user_profile = (
+        track_matrix[profile_indices]
+        .multiply(np.asarray(weights).reshape(-1, 1))
+        .sum(axis=0)
+    )
+
     user_profile = np.asarray(user_profile).reshape(1, -1)
 
-    # محاسبه شباهت کسینوسی با همه آهنگ‌ها (track_matrix به صورت اسپارس باقی می‌ماند)
     similarities = cosine_similarity(
         user_profile,
         track_matrix,
     ).flatten()
 
     listened_ids = {
-        item["track_id"]
-        for item in listened
+    str(item["track_id"])
+    for item in listened
     }
 
     ranked = sorted(
@@ -107,9 +109,9 @@ def get_recommended_tracks(user, limit=12):
     )
 
     recommended_ids = [
-        track_id
-        for track_id, score in ranked
-        if track_id not in listened_ids
+    track_id
+    for track_id, score in ranked
+    if str(track_id) not in listened_ids
     ][:limit]
 
     tracks = Track.objects.filter(
